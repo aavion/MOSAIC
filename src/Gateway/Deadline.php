@@ -7,13 +7,15 @@ namespace App\Gateway;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\MonotonicClock;
 
-/** Keep one deadline across nested workflows, lazy discovery and upstream calls. */
+/** Share one time budget across lazy discovery and the requests that follow. */
 final readonly class Deadline
 {
     private float $end;
 
-    public function __construct(private ClockInterface $clock = new MonotonicClock())
-    {
+    public function __construct(
+        private ClockInterface $clock = new MonotonicClock(),
+        private string $error = 'workflow_timeout',
+    ) {
         $this->end = $this->now() + 30;
     }
 
@@ -22,7 +24,7 @@ final readonly class Deadline
     {
         $remaining = $this->end - $this->now();
         if ($remaining <= 0) {
-            throw new ToolFailure('workflow_timeout', 504);
+            throw new ToolFailure($this->error, 504);
         }
 
         return min(10.0, $remaining);

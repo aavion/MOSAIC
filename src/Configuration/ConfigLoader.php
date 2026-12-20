@@ -48,6 +48,7 @@ final readonly class ConfigLoader
             Decision::from($root->settings->policy ?? 'deny'),
             $root->help,
             $security,
+            AssistantSettings::fromConfig($root->settings->assistant ?? null, $this->files),
         );
     }
 

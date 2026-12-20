@@ -4,7 +4,7 @@
 
 One gateway for many services. Five tools by default.
 
-[Configuration](docs/configuration.md) · [Authentication](docs/authentication.md) · [Workflows](docs/workflows.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
+[Configuration](docs/configuration.md) · [Authentication](docs/authentication.md) · [Workflows](docs/workflows.md) · [Assistant](docs/assistant.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
 > Development preview. Connect MCP servers, import OpenAPI 3.0 and 3.1
@@ -26,6 +26,7 @@ it needs. You can also publish selected workflows as named MCP tools.
 | `help` | Read instructions, inspect a tool or request a service specification |
 | `call` | Run an operation with validated arguments |
 | `user` | Review activity and manage personal credentials for each service |
+| `ask` (optional) | Ask a configured model which tools fit a task and see their access status |
 
 For example, the [weather configuration](docs/examples/mosaic.yaml) exposes
 a forecast under the prefix `wt`. A client can send these arguments to the
@@ -59,6 +60,9 @@ flowchart LR
 - **Connect accounts.** [Register OAuth clients](docs/oauth-engine.md)
   and delegate sign-in to [OIDC, OAuth or LDAP](docs/identity.md).
   Store personal tokens in the [encrypted file vault](docs/storage.md).
+- **Get tool suggestions.** [Enable the assistant](docs/assistant.md) to
+  share selected contracts, group labels and optional context with a model.
+  The assistant can explain missing permissions without executing a tool.
 - **Run on one server.** Refresh catalogs on demand with Symfony Cache and
   Lock. No database, worker or cron job is required.
 
@@ -81,7 +85,7 @@ and `/readyz` for monitoring. Follow the
 a service and inspect the resulting OpenAPI document.
 
 For external login, start with the [OIDC example](docs/examples/oidc.yaml).
-The automated checks use simulated providers. Live Authentik testing and
-the optional `ask` assistant are pending. See the [review notes](docs/review.md)
+The automated checks use simulated identity providers and model responses.
+Live Authentik testing is pending. See the [review notes](docs/review.md)
 for current limitations. Report vulnerabilities privately as described in
 the [security policy](SECURITY.md).

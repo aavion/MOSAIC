@@ -100,14 +100,20 @@ a 403 never triggers fallback and secrets never reach logs or response bodies.
 
 ## 7. Add the optional assistant
 
-- [ ] Implement a disabled-by-default model integration with an explicit data
+- [x] Implement a disabled-by-default model integration with an explicit data
   allowlist, group mapping, Markdown context and a prompt size budget.
-- [ ] Add local candidate search and validate structured recommendations.
+- [x] Add local candidate search and validate structured recommendations.
 
 **Exit check** Capture the outgoing request to a fake model. Distinguish a
 denied tool from an unknown one. Hidden tools and secrets stay absent.
 A malicious description cannot trigger a call. Disabling the feature removes
 `ask` from both interfaces.
+
+**Local verification** The [assistant example](examples/assistant.yaml)
+uses a single inline response function. Tests inspect the outgoing request,
+check both transports and exercise a 1,001-tool catalog. The model endpoint
+is simulated. The [assistant guide](assistant.md) describes the data sent
+and the difference between model advice and gateway access decisions.
 
 ## 8. Prepare the first release
 

@@ -81,6 +81,7 @@ final readonly class GatewayController
             throw new ToolFailure('request_too_large', 413);
         }
         $catalog = new Catalog($caller, $config, $this->discovery, $this->resolver);
+        $catalog->assistant?->protect(substr($request->headers->get('Authorization', ''), 7));
 
         return match ($request->attributes->get('_route')) {
             'mcp' => $this->mcp->respond($request, $catalog),

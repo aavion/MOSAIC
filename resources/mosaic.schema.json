@@ -9,6 +9,7 @@
             "properties": {
                 "public_url": {"$ref": "#/$defs/origin"},
                 "oauth": {"$ref": "#/$defs/oauth"},
+                "assistant": {"$ref": "#/$defs/assistant"},
                 "policy": {"enum": ["permit", "deny", "hold", "hidden"]}
             }
         },
@@ -21,6 +22,36 @@
         "origin": {"type": "string", "maxLength": 2048, "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(?![\\s\\S])"},
         "fieldName": {"type": "string", "pattern": "^[a-zA-Z0-9_.:/-]{1,128}(?![\\s\\S])"},
         "endpoint": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^https://[^\\s?#@]+(?![\\s\\S])"},
+        "qualifiedName": {"type": "string", "pattern": "^[a-z0-9]{1,4}_[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?![\\s\\S])"},
+        "assistant": {
+            "type": "object",
+            "additionalProperties": false,
+            "if": {"required": ["enabled"], "properties": {"enabled": {"const": true}}},
+            "then": {"required": ["endpoint", "model"]},
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "endpoint": {"$ref": "#/$defs/endpoint"},
+                "model": {"type": "string", "maxLength": 256, "pattern": "^(?=.*\\S)[^\\x00-\\x1F\\x7F]+(?![\\s\\S])"},
+                "api_key": {"$ref": "#/$defs/env"},
+                "group_map": {
+                    "type": "object",
+                    "maxProperties": 128,
+                    "propertyNames": {"maxLength": 512, "pattern": "\\S"},
+                    "additionalProperties": {"type": "string", "maxLength": 128, "pattern": "\\S"}
+                },
+                "denied_summaries": {
+                    "type": "object",
+                    "maxProperties": 512,
+                    "propertyNames": {"$ref": "#/$defs/qualifiedName"},
+                    "additionalProperties": {"type": "string", "maxLength": 512, "pattern": "\\S"}
+                },
+                "context_file": {"type": "string", "maxLength": 1024, "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*\\.(?:md|txt)(?![\\s\\S])"},
+                "max_prompt_bytes": {"type": "integer", "minimum": 4096, "maximum": 262144},
+                "max_candidates": {"type": "integer", "minimum": 1, "maximum": 100},
+                "inline_tool": {"type": "boolean"},
+                "reasoning_effort": {"enum": ["none", "low", "medium", "high", "xhigh", "max"]}
+            }
+        },
         "providerText": {"type": "string", "minLength": 1, "maxLength": 512},
         "hostname": {"type": "string", "pattern": "^[a-zA-Z0-9.-]{1,253}(?![\\s\\S])"},
         "credentialFields": {"type": "array", "items": {"$ref": "#/$defs/fieldName"}, "uniqueItems": true, "maxItems": 64},
@@ -300,7 +331,7 @@
             "additionalProperties": false,
             "properties": {
                 "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}(?![\\s\\S])", "not": {"const": "input"}},
-                "tool": {"type": "string", "pattern": "^[a-z0-9]{1,4}_[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?![\\s\\S])"},
+                "tool": {"$ref": "#/$defs/qualifiedName"},
                 "arguments": {"type": "object"},
                 "when": {
                     "type": "object",

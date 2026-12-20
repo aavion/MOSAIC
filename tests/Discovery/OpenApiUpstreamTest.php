@@ -7,6 +7,8 @@ namespace App\Tests\Discovery;
 use App\Access\Decision;
 use App\Access\Policy;
 use App\Access\Principal;
+use App\Assistant\Assistant;
+use App\Assistant\ModelClient;
 use App\Catalog\Catalog;
 use App\Catalog\Connection;
 use App\Catalog\DiscoveryOptions;
@@ -134,7 +136,8 @@ final class OpenApiUpstreamTest extends TestCase
         $locks = new LockFactory(new InMemoryStore());
         $mcp = new McpUpstream($http);
         $discovery = new Discovery($mcp, new OpenApiUpstream($http), $cache, $locks, $clock);
-        $gateway = new Gateway(new HttpExecutor($http), new Activity($cache, $clock, $locks, new NullLogger()), $mcp);
+        $gateway = new Gateway(new HttpExecutor($http), new Activity($cache, $clock, $locks, new NullLogger()), $mcp,
+            new Assistant(new ModelClient($http)));
         $connections = ['bad' => $this->service('bad'), 'good' => $this->service('good')];
         $config = new GatewayConfig([], $connections, Decision::Permit, []);
         $caller = new Principal('alex', 'alex', []);

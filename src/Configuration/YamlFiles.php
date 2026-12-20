@@ -19,6 +19,7 @@ use Symfony\Contracts\Cache\ItemInterface;
 final readonly class YamlFiles
 {
     private const MAX_BYTES = 2_097_152;
+    private const CONTEXT_BYTES = 32_768;
 
     public function __construct(
         #[Autowire('%kernel.project_dir%/config')] private string $directory,
@@ -55,7 +56,7 @@ final readonly class YamlFiles
         if (str_starts_with($location, '/')) {
             return new OpenApiSource($location);
         }
-        $path = $this->path($location, true);
+        $path = $this->path($location, ['yaml', 'yml', 'json']);
         $contents = @file_get_contents($path, length: OpenApiSource::MAX_BYTES + 1);
         if (false === $contents || strlen($contents) > OpenApiSource::MAX_BYTES) {
             throw new InvalidConfiguration("Cannot read $location within the specification size limit.");
@@ -64,10 +65,25 @@ final readonly class YamlFiles
         return new OpenApiSource($location, $contents);
     }
 
-    /** Resolve symlinks before checking that the file is below the configuration root. */
-    private function path(string $file, bool $allowJson = false): string
+    /** Read operator text on each enabled request. A symlink cannot turn another config file into model input. */
+    public function context(string $location): string
     {
-        $extensions = $allowJson ? ['yaml', 'yml', 'json'] : ['yaml', 'yml'];
+        $extensions = ['md', 'txt'];
+        $path = $this->path($location, $extensions);
+        if (!in_array(pathinfo($path, PATHINFO_EXTENSION), $extensions, true)) {
+            throw new InvalidConfiguration('Expected a Markdown or text file for assistant context.');
+        }
+        $text = @file_get_contents($path, length: self::CONTEXT_BYTES + 1);
+        if (false === $text || strlen($text) > self::CONTEXT_BYTES || !preg_match('//u', $text)) {
+            throw new InvalidConfiguration('Assistant context must be readable UTF-8 text up to 32 KiB.');
+        }
+
+        return $text;
+    }
+
+    /** Resolve symlinks before checking that the file is below the configuration root. */
+    private function path(string $file, array $extensions = ['yaml', 'yml']): string
+    {
         if (!preg_match('~\A[\w./-]+\z~', $file) || str_contains($file, '..') || str_starts_with($file, '/')
             || !in_array(pathinfo($file, PATHINFO_EXTENSION), $extensions, true)) {
             throw new InvalidConfiguration("Invalid configuration path: $file.");

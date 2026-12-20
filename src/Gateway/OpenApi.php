@@ -15,8 +15,8 @@ final class OpenApi
     {
         $paths = [];
         if (null === $service) {
-            foreach (Definitions::all() as $tool) {
-                $paths['/api/'.$tool->name] = self::path($tool->name, $tool->description, $tool->inputSchema);
+            foreach (Definitions::all($catalog) as $tool) {
+                $paths['/api/'.$tool->name] = self::path($tool->name, $tool->description, $tool->inputSchema, output: $tool->outputSchema);
             }
         }
 
@@ -42,9 +42,9 @@ final class OpenApi
     }
 
     /** All gateway HTTP calls use JSON bodies, including mapped upstream GETs. */
-    private static function path(string $name, string $description, array $schema, bool $workflow = false): array
+    private static function path(string $name, string $description, array $schema, bool $workflow = false, ?array $output = null): array
     {
-        $success = ['type' => 'object'];
+        $success = $output ?? ['type' => 'object'];
         if ($workflow) {
             $success['properties'] = ['result' => new \stdClass()] + self::progress();
             $success['required'] = ['result', 'completed', 'skipped'];

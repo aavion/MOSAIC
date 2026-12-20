@@ -6,6 +6,7 @@ namespace App\Catalog;
 
 use App\Access\Decision;
 use App\Access\Principal;
+use App\Assistant\Disclosure;
 use App\Configuration\GatewayConfig;
 use App\Credentials\Resolver;
 use App\Discovery\Discovery;
@@ -19,6 +20,7 @@ final class Catalog
     public readonly array $services;
     /** @var list<string> */
     public readonly array $instructions;
+    public readonly ?Disclosure $assistant;
     /** @var array<string, array<string, Entry>> */
     private array $loaded = [];
     /** @var array<string, string> Errors encountered during a cross-service search. */
@@ -32,12 +34,15 @@ final class Catalog
         private readonly Discovery $discovery,
         private readonly ?Resolver $resolver = null,
     ) {
+        $this->assistant = $config->assistant ? new Disclosure($config, $caller) : null;
         $services = [];
         foreach ($config->connections as $service) {
             $visible = $service->discovery?->visible($caller, $service->policy, $config->default)
                 ?? (bool) $this->load($service);
             if ($visible) {
                 $services[$service->id] = ['id' => $service->id, 'name' => $service->name, 'prefix' => $service->prefix];
+            } elseif ($service->discovery) {
+                $this->assistant?->restricted($service, $caller, $config->default);
             }
         }
         $this->services = $services;
@@ -124,7 +129,7 @@ final class Catalog
     }
 
     /** A single service reports errors directly. Cross-service requests keep healthy results. */
-    public function entries(?string $service = null): iterable
+    public function entries(?string $service = null, ?Deadline $deadline = null): iterable
     {
         if (null !== $service && !isset($this->services[$service])) {
             throw new ToolFailure('unknown_service', 404);
@@ -133,8 +138,9 @@ final class Catalog
             if (null !== $service && $item['id'] !== $service) {
                 continue;
             }
+            $deadline?->remaining();
             try {
-                yield from $this->load($this->config->connections[$item['id']]);
+                yield from $this->load($this->config->connections[$item['id']], $deadline);
             } catch (ToolFailure $error) {
                 if (null !== $service) {
                     throw $error;
@@ -183,6 +189,7 @@ final class Catalog
         }
         if ($service->discovery && null === $service->openApi?->contents) {
             $service = $this->target($service, $deadline);
+            $this->assistant?->protect(...$service->secrets());
         }
         $tools = $service->discovery ? $this->discovery->operations($service, $this->caller, deadline: $deadline) : $service->tools;
         $entries = [];
@@ -190,6 +197,8 @@ final class Catalog
             $access = $service->policy->decide($this->caller, $this->config->default, $tool->policy);
             if ($access->visible()) {
                 $entries[$tool->name] = new Entry($service, $tool, $access);
+            } else {
+                $this->assistant?->observe($tool->name, $access);
             }
         }
 

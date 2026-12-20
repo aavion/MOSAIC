@@ -34,7 +34,7 @@ final readonly class McpTransport
         $builder = Server::builder()
             ->setServerInfo('MOSAIC', '0.1')
             ->setSchemaValidator(new SchemaValidator(new CompliantValidator()));
-        foreach (Definitions::all() as $tool) {
+        foreach (Definitions::all($catalog) as $tool) {
             $builder->add($tool, new McpHandler($this->gateway, $catalog, $tool->name));
         }
         foreach (Definitions::published($catalog) as $tool) {

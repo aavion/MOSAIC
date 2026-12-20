@@ -252,7 +252,11 @@ search so the assistant can distinguish missing access from a missing tool.
 For large catalogs, shortlist candidates locally before sending full schemas.
 Allowlist fields sent to the model. Never send secrets. The assistant can
 recommend tools and explain access, but cannot invoke tools or change policy.
-Validate recommendations against the caller's disclosure rules.
+Validate structured recommendations against the exact names sent to the
+model. Return the model's prose as untrusted advice and derive every access
+status locally. An optional inline function collects the answer and names
+in one response. It has no execution handler. The [assistant guide](assistant.md)
+describes the configuration and response format.
 
 ## Operations and storage
 

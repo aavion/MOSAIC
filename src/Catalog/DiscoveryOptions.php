@@ -45,6 +45,19 @@ final readonly class DiscoveryOptions
         return false;
     }
 
+    /** Without a visible catalog, only explicit, unambiguous declarations establish a known name. */
+    public function declared(string $name): ?Policy
+    {
+        if (!isset($this->selectors[$name])) {
+            return null;
+        }
+        try {
+            return $this->select($name);
+        } catch (ToolFailure) {
+            return null;
+        }
+    }
+
     /** Never resolve overlapping patterns by choosing the more permissive one. */
     public function select(string $name): ?Policy
     {

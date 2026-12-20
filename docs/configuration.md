@@ -236,6 +236,14 @@ small. Add a workflow to the top-level `tools` list to publish it directly
 to permitted users. Both forms use the same policy checks at every step.
 See the [project report example](examples/workflows.yaml).
 
+## Get tool suggestions
+
+The optional [assistant](assistant.md) adds `ask` to MCP, default help and
+OpenAPI when `settings.assistant.enabled` is true. Start with the
+[example configuration](examples/assistant.yaml). Review the group mapping,
+approved denial summaries, context file and provider before enabling it.
+Discovery and health checks never contact the model.
+
 ## Endpoints and limits
 
 Visit `/` to check local readiness. **Check again** reloads the page and
@@ -250,7 +258,7 @@ Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 | `GET /readyz` | Local configuration and environment validation |
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |
 | `GET /openapi.json` | Private OpenAPI 3.0.3 document for this caller |
-| `POST /api/{operation}` | One of the five gateway tools, with a JSON object |
+| `POST /api/{operation}` | One of the five gateway tools or the optional `ask`, with a JSON object |
 | `POST /api/tools/{qualifiedName}` | Direct call with the operation's JSON arguments |
 | `GET` and `POST /credentials` | [Personal credential form](authentication.md#manage-a-personal-credential) on the configured HTTPS origin |
 | `/.well-known/*` and `/oauth/*` | [Metadata, client registration, consent and grants](oauth-engine.md) when OAuth is enabled |

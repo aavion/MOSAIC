@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Gateway;
 
 use App\Access\Decision;
+use App\Assistant\Assistant;
 use App\Catalog\Catalog;
 use App\Catalog\Entry;
 use App\Credentials\PersonalTokens;
@@ -19,6 +20,7 @@ final readonly class Gateway
         private HttpExecutor $http,
         private Activity $activity,
         private McpUpstream $mcp,
+        private Assistant $assistant,
         private ?PersonalTokens $personal = null,
     ) {
     }
@@ -32,7 +34,7 @@ final readonly class Gateway
     /** Route nested calls through the same authorization, validation and audit boundaries. */
     private function dispatch(Catalog $catalog, string $name, array $args, ?Runner $runner): array
     {
-        $definition = Definitions::all()[$name] ?? throw new ToolFailure('unknown_tool', 404);
+        $definition = Definitions::all($catalog)[$name] ?? throw new ToolFailure('unknown_tool', 404);
         $start = hrtime(true);
         $attempt = null;
         $outcome = 'failure';
@@ -47,6 +49,7 @@ final readonly class Gateway
                 'call' => $this->execute($catalog, $attempt, $args['arguments'], $runner),
                 'status' => $this->profile($catalog, false),
                 'user' => $this->user($catalog, $args),
+                'ask' => $this->assistant->ask($catalog, $args['question']),
             };
             $outcome = 'success';
 
@@ -110,7 +113,7 @@ final readonly class Gateway
         }
 
         return [
-            'tools' => [...array_values(Definitions::all()), ...Definitions::published($catalog)],
+            'tools' => [...array_values(Definitions::all($catalog)), ...Definitions::published($catalog)],
             'instructions' => $catalog->instructions,
         ];
     }
