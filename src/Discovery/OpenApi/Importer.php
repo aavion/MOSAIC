@@ -16,7 +16,7 @@ final class Importer
     private const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
 
     /** Never follow document servers or external references. */
-    public function parse(string $contents, #[\SensitiveParameter] ?string $bearer = null): array
+    public function parse(string $contents, #[\SensitiveParameter] array|string|null $secrets = null): array
     {
         if (strlen($contents) > OpenApiSource::MAX_BYTES) {
             throw new ToolFailure('specification_too_large', 503);
@@ -34,7 +34,7 @@ final class Importer
                 }
                 foreach (self::METHODS as $method) {
                     if (property_exists($item, $method)) {
-                        $this->append($tools, $builder, $item, $method, $path, $bearer);
+                        $this->append($tools, $builder, $item, $method, $path, $secrets);
                     }
                 }
             }
@@ -63,7 +63,7 @@ final class Importer
     }
 
     /** A missing operationId receives a deterministic name. Ambiguous names fail the listing. */
-    private function append(RemoteTools $tools, OperationBuilder $builder, \stdClass $item, string $method, string $path, #[\SensitiveParameter] ?string $bearer): void
+    private function append(RemoteTools $tools, OperationBuilder $builder, \stdClass $item, string $method, string $path, #[\SensitiveParameter] array|string|null $secrets): void
     {
         $operation = $item->$method;
         if (!$operation instanceof \stdClass) {
@@ -81,6 +81,6 @@ final class Importer
             }
             $definition = ['error' => $error->getMessage()];
         }
-        $tools->record($name, $definition, $bearer);
+        $tools->record($name, $definition, $secrets);
     }
 }

@@ -42,7 +42,8 @@ final readonly class McpTransport
         }
 
         $psr = (new PsrHttpFactory())->createRequest($request)->withoutHeader('Authorization');
-        $hosts = ['127.0.0.1', 'localhost', '[::1]', (string) parse_url($this->origin, PHP_URL_HOST)];
+        $origin = $catalog->publicOrigin() ?? $this->origin;
+        $hosts = ['127.0.0.1', 'localhost', '[::1]', (string) parse_url($origin, PHP_URL_HOST)];
         $transport = new StreamableHttpTransport($psr, middleware: [
             new DnsRebindingProtectionMiddleware(allowedHosts: $hosts),
         ], maxBodyBytes: 262144);

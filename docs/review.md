@@ -16,6 +16,10 @@ packages. The package license now matches the repository's MIT license.
 | Symfony PSR HTTP Message Bridge 8.2.2 and Nyholm PSR-7 1.8.3, MIT | Connect Symfony requests to the SDK. The Symfony MCP bundle 0.15.0 requires SDK 0.9.x. Direct integration permits 0.10.0. |
 | Opis JSON Schema 2.6.3, Apache-2.0 | Also used by the SDK. Reuse it for YAML structure and selected tool inputs. |
 | Symfony HttpClient 8.2.2, Cache 8.2.2, Lock 8.2.1, RateLimiter 8.2.1 and Clock 8.2.0, MIT | Limit HTTP requests, isolate file-backed state and control time in tests. No database or additional daemon. |
+| League OAuth2 Server 9.5.0, Defuse PHP Encryption 2.4.0 and League URI Interfaces 7.10.1, MIT | League handles code, PKCE and refresh grants. A per-grant Defuse key and encrypted repositories support opaque access tokens. Parse raw form pairs before duplicate keys can be merged. |
+| League OAuth2 Client 2.10.0, Guzzle 8.8.1 and Guzzle PSR-7 3.7.0, MIT | External authorization and token exchange use League's HTTP stack. Bound requests and disable redirects. Ordinary upstream calls still use Symfony HttpClient. |
+| Firebase PHP-JWT 7.3.1, BSD-3-Clause | Verify RS256 ID tokens against the configured issuer's published keys. |
+| Symfony LDAP 8.2.1, MIT | Production installations include the directory adapter and require PHP's LDAP extension. The component adds about 81 KiB of files. Its dependencies are already part of the production installation. Directory sign-in remains opt-in. |
 | PHPUnit 12.5.50, BSD-3-Clause, and Symfony BrowserKit 8.2.2, MIT | Exercise PHP 8.4-compatible unit tests and HTTP requests. CSS selectors are unnecessary for these tests. |
 | devizzent/cebe-php-openapi 1.1.6, MIT, development only | Independently parses generated OpenAPI 3.0 documents. The original cebe/php-openapi 1.8.0 excludes Symfony YAML 8. The fork brings a second schema validator, kept out of production. |
 
@@ -57,7 +61,7 @@ can happen after earlier steps have already run.
 The status page and readiness probe share a local check. The HTML response
 stays accessible when configuration fails. Only the probe changes the HTTP
 status to 503. CSS, the illustration, the mark and the Outfit font are local.
-The font's [license](../public/status/outfit-LICENSE.txt) ships with the files.
+The font's [license](../public/assets/outfit-LICENSE.txt) ships with the files.
 
 ## Decisions for the next iteration
 
@@ -69,13 +73,12 @@ The font's [license](../public/status/outfit-LICENSE.txt) ships with the files.
    partial result and the limits shared across nested calls. A timed-out
    write can have an unknown outcome. Review idempotency support per
    upstream before considering any replay mechanism.
-3. **OAuth.** Evaluate league/oauth2-server 9.5.0 (MIT) in isolation. Its
-   [authorization code flow](https://oauth2.thephpleague.com/authorization-server/auth-code-grant/)
-   normally issues JWTs. Its [repository interfaces](https://oauth2.thephpleague.com/access-token-repository-interface/)
-   allow storage integration. Prove one-time file-backed grants, resource
-   binding, DCR and the opaque-token requirement before choosing a package.
-   league/oauth2-client 2.10.0 adds Guzzle. Review OIDC support before adding
-   a second HTTP stack. Neither OAuth package is installed.
+3. **Provider compatibility.** Run the [OIDC example](examples/oidc.yaml)
+   against a test Authentik application with a dedicated account. Confirm
+   the exact issuer, callback, signed key ID, UserInfo mappings and scopes.
+   Remove a group and verify access changes after the configured TTL.
+   Test the downstream client's DCR metadata, PKCE, resource parameter,
+   refresh and revocation. Test exchange only where the provider enables it.
 4. **Operations.** A malformed local configuration makes the gateway
    unavailable until corrected. This conservative behavior protects access
    decisions. A failed remote discovery affects only its service. Determine
@@ -99,5 +102,14 @@ It accepted a changed hold rule on the next request and failed closed on
 invalid YAML policy. A production installation also picked up a new root
 tool and its removal on the next request. Chromium checks covered mobile
 and desktop layouts, keyboard refresh and the unavailable state.
+
+The authentication tests cover signed OIDC responses, explicit OAuth
+endpoints, LDAP binds, client registration, consent, refresh rotation,
+revocation and group removal. Tests also cover credential ownership,
+exchange refusal, secret echoes, simultaneous single-use requests and
+interrupted vault writes. A production installation without development
+packages served metadata, registration and consent. The vault rotation
+command verified the records again with only the new key.
+
 No real IdP, external service, ChatGPT or Aster account
 was connected. The CI matrix still needs to run on GitHub.

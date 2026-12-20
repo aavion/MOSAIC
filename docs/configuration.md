@@ -2,7 +2,9 @@
 
 MOSAIC reads `config/mosaic.yaml` on each request. By default the registry is
 empty. The status page at `/`, its assets and the health probes are public.
-MCP, the OpenAPI document and tool endpoints require a bearer key.
+MCP, the OpenAPI document and tool endpoints require a local bearer key or
+an OAuth access token. The [authentication guide](authentication.md)
+covers external sign-in, client registration and personal credentials.
 Use HTTPS and keep the Symfony development server on loopback.
 
 ## Create a local profile
@@ -70,6 +72,8 @@ to configuration and control outbound traffic at the host.
 To add a remote MCP service, append an entry like this under `connections`.
 Omit `auth` for an anonymous upstream. A configured bearer token is a separate
 service credential shared by all callers allowed to use that service.
+To select a claim, token exchange or a personal credential, configure
+[credential providers](authentication.md#choose-a-credential-per-connection).
 
 ```yaml
 connections:
@@ -188,6 +192,8 @@ effect even at interval zero. The next lookup reimports that service without
 using its previous revision as a fallback. Personal cache keys include the caller,
 groups and upstream credential version. Use `shared` only if every caller
 sees the same upstream definition. Access checks always run locally.
+If a refresh receives HTTP 401 or 403, MOSAIC discards that snapshot.
+A dry run reports the refusal without changing the cache.
 
 ```sh
 php bin/console mosaic:discover git --user=local-alex --report --dry-run
@@ -246,6 +252,8 @@ Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 | `GET /openapi.json` | Private OpenAPI 3.0.3 document for this caller |
 | `POST /api/{operation}` | One of the five gateway tools, with a JSON object |
 | `POST /api/tools/{qualifiedName}` | Direct call with the operation's JSON arguments |
+| `GET` and `POST /credentials` | [Personal credential form](authentication.md#manage-a-personal-credential) on the configured HTTPS origin |
+| `/.well-known/*` and `/oauth/*` | [Metadata, client registration, consent and grants](oauth-engine.md) when OAuth is enabled |
 
 Use `{}` for operations without inputs. The gateway limits requests to 256 KiB
 and 120 attempts per minute per client IP. HTTP responses and individual MCP

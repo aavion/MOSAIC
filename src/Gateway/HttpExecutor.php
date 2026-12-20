@@ -26,14 +26,12 @@ final readonly class HttpExecutor
     {
         $service = $entry->service;
         $options = ['max_redirects' => 0, 'max_duration' => $deadline?->remaining() ?? 10, 'timeout' => 5, 'buffer' => false];
-        if (null !== $service->bearer) {
-            $options['auth_bearer'] = $service->bearer;
-        }
+        $options['headers'] = $service->headers();
 
         try {
             $tool = $entry->operation;
             $path = $tool->mapping?->path($tool->path, $arguments) ?? $tool->path;
-            $options += $this->parameters($tool, $arguments);
+            $options = array_replace_recursive($options, $this->parameters($tool, $arguments));
             $response = $this->client->request($tool->method, rtrim($service->server, '/').$path, $options);
             if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
                 $response->cancel();

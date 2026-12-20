@@ -48,11 +48,19 @@ The following example defines the target syntax.
 ```yaml
 settings:
   policy: deny
-  storage:
-    driver: filesystem
-  ask:
-    enabled: false
-    context_file: mosaic/assistant.md
+  public_url: https://gateway.example.org
+  oauth:
+    redirect_hosts: [client.example.org]
+    provider:
+      type: oidc
+      issuer: https://id.example.org/application/o/mosaic/
+      client_id: mosaic
+      client_secret: '%env(MOSAIC_IDP_SECRET)%'
+      credentials: [git_token]
+    exchange:
+      endpoint: https://id.example.org/application/o/token/
+      client_id: mosaic
+      client_secret: '%env(MOSAIC_IDP_SECRET)%'
 
 users:
   - id: local-alex
@@ -201,7 +209,8 @@ Keep usernames, groups and claims from external sources in a short-lived cache.
 Refresh them from the identity source on expiry. Require login again if fresh
 claims cannot be obtained. A cached catalog never grants access.
 
-Resolve credentials in configured order per service. The default sequence is
+Resolve credentials in configured order per service. The
+[example configuration](examples/oidc.yaml) uses
 a dedicated claim or LDAP attribute, [token exchange](https://www.rfc-editor.org/rfc/rfc8693.html)
 for the target service, then personal credentials. Operators can select
 separately issued upstream access tokens or explicitly scoped service accounts.
@@ -210,7 +219,8 @@ access denial. Never forward a gateway bearer token or share IdP signing keys.
 
 Support bearer, token, basic login, custom header and anonymous connections.
 If personal credentials are needed, `user` starts a short-lived, single-use
-HTTPS form bound to the authenticated owner and service. Keep secrets out of
+code bound to the authenticated owner and service. The HTTPS form requires
+both this code and independent proof of identity. Keep secrets out of
 chat, URLs, logs, traces and tool responses. Support replacement and deletion.
 The public status page at `/` shows the same local readiness check as
 `/readyz` and the time of the check. It requires no sign-in and exposes no

@@ -10,8 +10,10 @@ use App\Catalog\Connection;
 use App\Catalog\Entry;
 use App\Configuration\ConfigLoader;
 use App\Configuration\InvalidConfiguration;
+use App\Credentials\Resolver;
 use App\Discovery\Discovery;
 use App\Gateway\ToolFailure;
+use App\Storage\StorageFailure;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
@@ -23,7 +25,7 @@ use Symfony\Component\Yaml\Yaml;
 #[AsCommand(name: 'mosaic:discover', description: 'Refresh and export visible MCP and OpenAPI tools for a local user.')]
 final readonly class DiscoverCommand
 {
-    public function __construct(private ConfigLoader $config, private Discovery $discovery)
+    public function __construct(private ConfigLoader $config, private Discovery $discovery, private ?Resolver $resolver = null)
     {
     }
 
@@ -51,7 +53,7 @@ final readonly class DiscoverCommand
 
         try {
             $data = $this->export($service, $user, $diff, $report, $dryRun);
-        } catch (InvalidConfiguration|ToolFailure $error) {
+        } catch (InvalidConfiguration|ToolFailure|StorageFailure $error) {
             $output->writeln($error->getMessage(), OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
@@ -75,6 +77,10 @@ final readonly class DiscoverCommand
                 continue;
             }
 
+            if ($target->auth && null === $target->openApi?->contents) {
+                $target = $this->resolver?->resolve($target, $caller, $config->security)
+                    ?? throw new InvalidConfiguration('No credential resolver.');
+            }
             $previous = $diff ? $this->discovery->previous($target, $caller) : [];
             $snapshot = $this->discovery->inspect($target, $caller, $config->default, $dryRun);
             $entries = $this->visible($target, $caller, $config->default, $snapshot['tools']);

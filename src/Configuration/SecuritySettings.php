@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Configuration;
+
+use App\Storage\Vault;
+
+/** Security options resolved on every load. These values never enter the YAML cache. */
+final readonly class SecuritySettings
+{
+    public function __construct(
+        public ?string $origin = null,
+        #[\SensitiveParameter] public ?array $provider = null,
+        #[\SensitiveParameter] public ?array $exchange = null,
+        public array $redirectHosts = [],
+        public int $ttl = 60,
+    ) {
+    }
+
+    /** Require an explicit deployment origin so request headers cannot select redirect URLs. */
+    public static function fromConfig(?\stdClass $settings, ?Vault $vault): self
+    {
+        $origin = $settings->public_url ?? null;
+        if (null !== $origin) {
+            self::url($origin);
+        }
+        if (!isset($settings->oauth)) {
+            return new self($origin);
+        }
+        if (!$origin || !$vault?->configured()) {
+            throw new InvalidConfiguration('OAuth requires settings.public_url and a configured vault.');
+        }
+        $oauth = $settings->oauth;
+        $provider = self::resolve($oauth->provider);
+        self::validateMapping($provider);
+        if ('ldap' === $provider['type'] && (!extension_loaded('ldap') || !class_exists(\Symfony\Component\Ldap\Ldap::class))) {
+            throw new InvalidConfiguration('The LDAP provider requires symfony/ldap and ext-ldap.');
+        }
+
+        return new self($origin, $provider, isset($oauth->exchange) ? self::resolve($oauth->exchange) : null,
+            array_map('strtolower', $oauth->redirect_hosts ?? []), $oauth->claims_ttl ?? 60);
+    }
+
+    /** A provider or mapping change invalidates prior sessions and pending login requests. */
+    public function version(): string
+    {
+        return hash('sha256', serialize($this));
+    }
+
+    /** Both transports expose the same protected gateway resource. */
+    public function resource(): string
+    {
+        return $this->origin.'/mcp';
+    }
+
+    /** Profile data is public to the caller. A credential must never populate one of those fields. */
+    private static function validateMapping(#[\SensitiveParameter] array $provider): void
+    {
+        $ldap = 'ldap' === $provider['type'];
+        $public = [
+            $provider['subject'] ?? ($ldap ? 'entryUUID' : 'sub'),
+            $provider['username'] ?? ($ldap ? 'uid' : 'preferred_username'),
+            $provider['groups'] ?? ($ldap ? 'memberOf' : 'groups'),
+        ];
+        $private = $provider['credentials'] ?? [];
+        if ($ldap) {
+            $public = array_map('strtolower', $public);
+            $private = array_map('strtolower', $private);
+        }
+        if (array_intersect($public, $private)) {
+            throw new InvalidConfiguration('Credential fields cannot be used for identity or group mapping.');
+        }
+    }
+
+    /** Check pinned endpoints and resolve only secret-bearing fields. */
+    private static function resolve(\stdClass $node): array
+    {
+        $config = (array) $node;
+        foreach (['client_secret', 'bind_password'] as $key) {
+            if (isset($config[$key])) {
+                $config[$key] = Environment::secret($config[$key]);
+            }
+        }
+        foreach (['issuer', 'endpoint', 'authorization_endpoint', 'token_endpoint', 'userinfo_endpoint'] as $key) {
+            if (isset($config[$key]) && 'ldap' !== ($config['type'] ?? null)) {
+                self::url($config[$key]);
+            }
+        }
+        foreach ($config['trusted_origins'] ?? [] as $url) {
+            self::url($url);
+        }
+
+        return $config;
+    }
+
+    /** Provider URLs have no credentials, query, backslashes or fragment. */
+    private static function url(string $url): void
+    {
+        if (!filter_var($url, FILTER_VALIDATE_URL) || !str_starts_with($url, 'https://') || strpbrk($url, "\\@?#")) {
+            throw new InvalidConfiguration('Invalid security endpoint. Use a fixed HTTPS URL.');
+        }
+    }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Gateway\Readiness;
+use App\Transport\HtmlPage;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -24,7 +25,7 @@ final readonly class StatusPageController
     {
         $ready = $this->readiness->isReady();
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-        $html = strtr(file_get_contents(__DIR__.'/../../resources/status.html'), [
+        $html = HtmlPage::Status->render([
             '{{state}}' => $ready ? 'ready' : 'unavailable',
             '{{label}}' => $ready ? 'Ready' : 'Unavailable',
             '{{timestamp}}' => $now->format(DATE_ATOM),

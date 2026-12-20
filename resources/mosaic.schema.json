@@ -7,6 +7,8 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+                "public_url": {"$ref": "#/$defs/origin"},
+                "oauth": {"$ref": "#/$defs/oauth"},
                 "policy": {"enum": ["permit", "deny", "hold", "hidden"]}
             }
         },
@@ -16,6 +18,140 @@
         "help": {"type": "array", "items": {"anyOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/include"}]}}
     },
     "$defs": {
+        "origin": {"type": "string", "maxLength": 2048, "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(?![\\s\\S])"},
+        "fieldName": {"type": "string", "pattern": "^[a-zA-Z0-9_.:/-]{1,128}(?![\\s\\S])"},
+        "endpoint": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^https://[^\\s?#@]+(?![\\s\\S])"},
+        "providerText": {"type": "string", "minLength": 1, "maxLength": 512},
+        "hostname": {"type": "string", "pattern": "^[a-zA-Z0-9.-]{1,253}(?![\\s\\S])"},
+        "credentialFields": {"type": "array", "items": {"$ref": "#/$defs/fieldName"}, "uniqueItems": true, "maxItems": 64},
+        "providerScopes": {"type": "array", "items": {"$ref": "#/$defs/providerText"}, "uniqueItems": true, "maxItems": 64},
+        "oauth": {
+            "type": "object",
+            "required": ["provider"],
+            "additionalProperties": false,
+            "properties": {
+                "provider": {
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "required": ["type", "issuer", "client_id", "client_secret"],
+                            "additionalProperties": false,
+                            "properties": {
+                                "type": {"const": "oidc"},
+                                "username": {"$ref": "#/$defs/fieldName"},
+                                "groups": {"$ref": "#/$defs/fieldName"},
+                                "credentials": {"$ref": "#/$defs/credentialFields"},
+                                "client_id": {"$ref": "#/$defs/providerText"},
+                                "client_secret": {"$ref": "#/$defs/env"},
+                                "issuer": {"$ref": "#/$defs/endpoint"},
+                                "scopes": {"$ref": "#/$defs/providerScopes"},
+                                "trusted_origins": {
+                                    "type": "array",
+                                    "items": {"$ref": "#/$defs/origin"},
+                                    "uniqueItems": true,
+                                    "maxItems": 64
+                                }
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "required": [
+                                "type",
+                                "issuer",
+                                "client_id",
+                                "client_secret",
+                                "authorization_endpoint",
+                                "token_endpoint",
+                                "userinfo_endpoint"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                                "type": {"const": "oauth"},
+                                "username": {"$ref": "#/$defs/fieldName"},
+                                "groups": {"$ref": "#/$defs/fieldName"},
+                                "credentials": {"$ref": "#/$defs/credentialFields"},
+                                "client_id": {"$ref": "#/$defs/providerText"},
+                                "client_secret": {"$ref": "#/$defs/env"},
+                                "issuer": {"$ref": "#/$defs/endpoint"},
+                                "scopes": {"$ref": "#/$defs/providerScopes"},
+                                "authorization_endpoint": {"$ref": "#/$defs/endpoint"},
+                                "token_endpoint": {"$ref": "#/$defs/endpoint"},
+                                "userinfo_endpoint": {"$ref": "#/$defs/endpoint"},
+                                "subject": {"$ref": "#/$defs/fieldName"}
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "required": ["type", "issuer", "host", "base_dn", "bind_dn", "bind_password"],
+                            "additionalProperties": false,
+                            "properties": {
+                                "type": {"const": "ldap"},
+                                "issuer": {"$ref": "#/$defs/fieldName"},
+                                "username": {"$ref": "#/$defs/fieldName"},
+                                "groups": {"$ref": "#/$defs/fieldName"},
+                                "credentials": {"$ref": "#/$defs/credentialFields"},
+                                "host": {"$ref": "#/$defs/hostname"},
+                                "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+                                "subject": {"$ref": "#/$defs/fieldName"},
+                                "base_dn": {"$ref": "#/$defs/providerText"},
+                                "bind_dn": {"$ref": "#/$defs/providerText"},
+                                "bind_password": {"$ref": "#/$defs/env"}
+                            }
+                        }
+                    ]
+                },
+                "claims_ttl": {"type": "integer", "minimum": 10, "maximum": 300},
+                "redirect_hosts": {"type": "array", "items": {"$ref": "#/$defs/hostname"}, "uniqueItems": true, "maxItems": 64},
+                "exchange": {
+                    "type": "object",
+                    "required": ["endpoint", "client_id", "client_secret"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "endpoint": {"$ref": "#/$defs/endpoint"},
+                        "client_id": {"$ref": "#/$defs/providerText"},
+                        "client_secret": {"$ref": "#/$defs/env"}
+                    }
+                }
+            }
+        },
+        "auth": {
+            "type": "object",
+            "required": ["type"],
+            "additionalProperties": false,
+            "properties": {
+                "type": {"enum": ["bearer", "token", "basic", "custom"]},
+                "credentials": {"$ref": "#/$defs/env"},
+                "header": {"type": "string", "pattern": "^[a-zA-Z][a-zA-Z0-9-]{0,62}(?![\\s\\S])"},
+                "providers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "items": {
+                        "oneOf": [
+                            {
+                                "type": "object",
+                                "required": ["type", "claim"],
+                                "additionalProperties": false,
+                                "properties": {"type": {"const": "claim"}, "claim": {"$ref": "#/$defs/fieldName"}}
+                            },
+                            {
+                                "type": "object",
+                                "required": ["type", "audience"],
+                                "additionalProperties": false,
+                                "properties": {"type": {"const": "exchange"}, "audience": {"$ref": "#/$defs/providerText"}}
+                            },
+                            {
+                                "type": "object",
+                                "required": ["type"],
+                                "additionalProperties": false,
+                                "properties": {"type": {"enum": ["personal", "service"]}}
+                            }
+                        ]
+                    }
+                }
+            },
+            "anyOf": [{"required": ["credentials"]}, {"required": ["providers"]}]
+        },
         "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?![\\s\\S])"},
         "groups": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
         "env": {"type": "string", "pattern": "^%env\\([A-Z_][A-Z_0-9]*\\)%(?![\\s\\S])"},
@@ -70,15 +206,7 @@
             "required": ["server"],
             "properties": {
                 "server": {"type": "string", "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9_.~-]+)*/?(?![\\s\\S])"},
-                "auth": {
-                    "type": "object",
-                    "required": ["type", "credentials"],
-                    "additionalProperties": false,
-                    "properties": {
-                        "type": {"const": "bearer"},
-                        "credentials": {"$ref": "#/$defs/env"}
-                    }
-                }
+                "auth": {"$ref": "#/$defs/auth"}
             }
         },
         "connection": {

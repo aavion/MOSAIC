@@ -9,6 +9,7 @@ use App\Catalog\Entry;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 use Mcp\Client\Client;
+use Mcp\Client\Exception\AuthorizationException;
 use Mcp\Client\Transport\HttpTransport;
 use Mcp\Client\Transport\ReconnectPolicy;
 use Mcp\Schema\Enum\ProtocolVersion;
@@ -36,7 +37,7 @@ final readonly class McpUpstream
                 $deadline?->remaining();
                 $page = $client->listTools($cursor);
                 foreach ($page->tools as $tool) {
-                    $catalog->add($tool, $service->bearer);
+                    $catalog->add($tool, $service->secrets());
                 }
                 $cursor = $page->nextCursor;
                 if (null === $cursor) {
@@ -74,7 +75,7 @@ final readonly class McpUpstream
             ->setMaxRetries(0)->setInitTimeout(5)->setRequestTimeout(10)->build();
         $transport = new HttpTransport(
             $service->server,
-            headers: null !== $service->bearer ? ['Authorization' => 'Bearer '.$service->bearer] : [],
+            headers: $service->headers(),
             httpClient: new Psr18Client($this->http->withOptions(['timeout' => 5, 'max_duration' => $deadline?->remaining() ?? 10, 'max_redirects' => 0])),
             reconnectPolicy: new ReconnectPolicy(maxAttempts: 0),
             maxSseBufferBytes: 1_048_576,
@@ -86,7 +87,14 @@ final readonly class McpUpstream
             return $action($client);
         } catch (ToolFailure $error) {
             throw $error;
-        } catch (\Exception) {
+        } catch (\Exception $error) {
+            // The SDK can wrap an authorization refusal during initialization.
+            do {
+                if ($error instanceof AuthorizationException) {
+                    throw new ToolFailure('upstream_failure', 502, accessDenied: true);
+                }
+            } while ($error = $error->getPrevious());
+
             throw new ToolFailure('upstream_failure', 502);
         } finally {
             $client->disconnect();

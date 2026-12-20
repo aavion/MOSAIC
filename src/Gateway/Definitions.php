@@ -30,7 +30,10 @@ final class Definitions
             'call' => self::tool('call', 'Execute one qualified tool after inspecting its contract with help.', [
                 'tool' => $name, 'arguments' => ['type' => 'object'],
             ], ['tool', 'arguments']),
-            'user' => self::tool('user', 'View your local profile and recent gateway activity.'),
+            'user' => self::tool('user', 'View your profile and activity. Manage personal credentials by service. Enter secrets only on the HTTPS form.', [
+                'action' => ['type' => 'string', 'enum' => ['profile', 'credentials', 'credential_start', 'credential_delete']],
+                'service' => $name,
+            ]),
         ];
     }
 

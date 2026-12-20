@@ -6,6 +6,8 @@ namespace App\Tests\Transport;
 
 use App\Configuration\ConfigLoader;
 use App\Configuration\YamlFiles;
+use App\Tests\Fixtures\BrowserPage;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -28,7 +30,7 @@ final class StatusPageTest extends WebTestCase
         try {
             $page = $client->request('GET', '/');
             self::assertResponseIsSuccessful();
-            self::assertSafePage($client->getResponse()->getContent(), 'Ready', '09:20:30');
+            self::assertSafePage($client, 'Ready', '09:20:30');
             self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
             self::assertResponseHeaderSame('Content-Type', 'text/html; charset=UTF-8');
 
@@ -36,7 +38,7 @@ final class StatusPageTest extends WebTestCase
             $clock->sleep(5);
             $client->submit($page->selectButton('Check again')->form());
             self::assertResponseIsSuccessful();
-            self::assertSafePage($client->getResponse()->getContent(), 'Unavailable', '09:20:35');
+            self::assertSafePage($client, 'Unavailable', '09:20:35');
             $client->request('GET', '/readyz');
             self::assertResponseStatusCodeSame(503);
             self::assertSame(0, $upstream->getRequestsCount());
@@ -46,9 +48,10 @@ final class StatusPageTest extends WebTestCase
     }
 
     /** No private input, raw exception or template marker belongs in the response. */
-    private static function assertSafePage(string $html, string $status, string $time): void
+    private static function assertSafePage(KernelBrowser $client, string $status, string $time): void
     {
-        self::assertStringContainsString('MOSAIC', $html);
+        BrowserPage::assertLayout($client);
+        $html = $client->getResponse()->getContent();
         self::assertStringContainsString('>'.$status.'<', $html);
         self::assertStringContainsString($time.' UTC', $html);
         foreach (['alex', 'git.example.org', 'mcp.yaml', 'TEST_ALEX_HASH', $_SERVER['TEST_ALEX_HASH'], '{{'] as $private) {

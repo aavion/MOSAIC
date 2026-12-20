@@ -26,22 +26,21 @@ final readonly class OpenApiUpstream
     {
         $contents = $service->openApi->contents ?? $this->download($service, $deadline);
 
-        return $this->importer->parse($contents, $service->bearer);
+        return $this->importer->parse($contents, $service->secrets());
     }
 
     /** Limit decompressed bytes and refuse redirects before reading the response body. */
     private function download(Connection $service, ?Deadline $deadline): string
     {
         $options = ['max_redirects' => 0, 'timeout' => 5, 'max_duration' => $deadline?->remaining() ?? 10, 'buffer' => false];
-        if (null !== $service->bearer) {
-            $options['auth_bearer'] = $service->bearer;
-        }
+        $options['headers'] = $service->headers();
         try {
             $url = rtrim($service->server, '/').$service->openApi->location;
             $response = $this->http->request('GET', $url, $options);
-            if (200 !== $response->getStatusCode()) {
+            $status = $response->getStatusCode();
+            if (200 !== $status) {
                 $response->cancel();
-                throw new ToolFailure('specification_unavailable', 503);
+                throw new ToolFailure('specification_unavailable', 503, accessDenied: in_array($status, [401, 403], true));
             }
             $contents = '';
             foreach ($this->http->stream($response) as $chunk) {

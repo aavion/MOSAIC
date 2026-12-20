@@ -108,6 +108,12 @@ final readonly class Discovery
 
             return $this->publish($key, $service, $previous, $refresh, $dryRun, $deadline);
         } catch (ToolFailure $error) {
+            if ($error->accessDenied) {
+                if (!$dryRun) {
+                    $this->cache->deleteItem($key);
+                }
+                throw $error;
+            }
             if (!$refresh && null !== $previous && $age < $interval + self::GRACE_SECONDS) {
                 return $previous['tools'];
             }

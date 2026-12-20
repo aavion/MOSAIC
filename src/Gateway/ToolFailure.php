@@ -8,8 +8,12 @@ namespace App\Gateway;
 final class ToolFailure extends \RuntimeException
 {
     /** @param array<string, mixed> $details Public diagnostics without arguments or step results. */
-    public function __construct(string $reason, public readonly int $status = 400, private readonly array $details = [])
-    {
+    public function __construct(
+        string $reason,
+        public readonly int $status = 400,
+        private readonly array $details = [],
+        public readonly bool $accessDenied = false,
+    ) {
         parent::__construct($reason);
     }
 

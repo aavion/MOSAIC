@@ -10,6 +10,9 @@ use App\Access\Principal;
 use App\Catalog\Connection;
 use App\Catalog\DiscoveryOptions;
 use App\Catalog\Operation;
+use App\Credentials\CredentialPlan;
+use App\Gateway\ToolFailure;
+use App\Storage\Vault;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /** Resolves secrets after file validation and rejects ambiguous identities and routes. */
@@ -18,6 +21,7 @@ final readonly class ConfigLoader
     public function __construct(
         private YamlFiles $files,
         #[Autowire('%env(MOSAIC_CONFIG)%')] private string $file,
+        private ?Vault $vault = null,
     ) {
     }
 
@@ -25,12 +29,13 @@ final readonly class ConfigLoader
     public function load(): GatewayConfig
     {
         $root = $this->files->read($this->file);
+        $security = SecuritySettings::fromConfig($root->settings ?? null, $this->vault);
         $connections = $prefixes = [];
         foreach ($this->services($root) as $node) {
             if (isset($connections[$node->id]) || isset($prefixes[$node->prefix])) {
                 throw new InvalidConfiguration("Duplicate connection ID or prefix at $node->id.");
             }
-            $connection = $this->connection($node);
+            $connection = $this->connection($node, $security);
             $connections[$node->id] = $connection;
             $prefixes[$node->prefix] = $connection;
         }
@@ -42,6 +47,7 @@ final readonly class ConfigLoader
             $connections,
             Decision::from($root->settings->policy ?? 'deny'),
             $root->help,
+            $security,
         );
     }
 
@@ -50,7 +56,7 @@ final readonly class ConfigLoader
     {
         $accounts = $ids = [];
         foreach ($nodes as $node) {
-            $hash = $this->environment($node->token_hash);
+            $hash = Environment::secret($node->token_hash);
             if (!preg_match('/\A[a-f0-9]{64}\z/', $hash)) {
                 throw new InvalidConfiguration("Invalid token_hash for user $node->id.");
             }
@@ -85,7 +91,7 @@ final readonly class ConfigLoader
     }
 
     /** Only static, operator-supplied HTTPS origins can receive credentials. */
-    private function connection(\stdClass $node): Connection
+    private function connection(\stdClass $node, SecuritySettings $security): Connection
     {
         if ('virtual' === $node->type) {
             return new Connection(
@@ -96,13 +102,22 @@ final readonly class ConfigLoader
         if (!filter_var($node->server, FILTER_VALIDATE_URL)) {
             throw new InvalidConfiguration("Invalid server for $node->id.");
         }
-        $token = isset($node->auth) ? $this->environment($node->auth->credentials) : null;
+        $auth = isset($node->auth) ? CredentialPlan::fromConfig($node, $security, $this->vault?->configured() ?? false) : null;
+        $token = isset($node->auth->credentials) ? Environment::secret($node->auth->credentials) : null;
+        if (null !== $token) {
+            try {
+                $auth->headers($token);
+            } catch (ToolFailure) {
+                throw new InvalidConfiguration("Invalid credentials for $node->id.");
+            }
+        }
         $discovery = 'http' === $node->type ? null : DiscoveryOptions::fromConfig($node);
 
         return new Connection(
             $node->id, $node->name, $node->prefix, $node->server, Policy::fromConfig($node),
             $discovery ? [] : $this->declaredTools($node), $token, $discovery,
             'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null,
+            auth: $auth,
         );
     }
 
@@ -124,20 +139,5 @@ final readonly class ConfigLoader
         }
 
         return $tools;
-    }
-
-    /** Resolve only a whole, schema-checked %env(NAME)% reference. */
-    private function environment(string $reference): string
-    {
-        $name = substr($reference, 5, -2);
-        if (str_starts_with($name, 'HTTP_')) {
-            throw new InvalidConfiguration('HTTP request headers cannot supply environment references.');
-        }
-        $value = $_ENV[$name] ?? $_SERVER[$name] ?? getenv($name);
-        if (!is_string($value) || !preg_match('#\A[A-Za-z0-9._~+/-]+=*\z#', $value)) {
-            throw new InvalidConfiguration("Missing or invalid environment variable $name.");
-        }
-
-        return $value;
     }
 }

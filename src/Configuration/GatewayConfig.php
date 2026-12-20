@@ -21,6 +21,7 @@ final readonly class GatewayConfig
         public array $connections,
         public Decision $default,
         public array $help,
+        public SecuritySettings $security = new SecuritySettings(),
     ) {
     }
 

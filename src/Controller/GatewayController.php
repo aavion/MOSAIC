@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Access\Sessions;
 use App\Catalog\Catalog;
 use App\Configuration\ConfigLoader;
 use App\Configuration\InvalidConfiguration;
+use App\Credentials\Resolver;
 use App\Discovery\Discovery;
 use App\Gateway\Gateway;
 use App\Gateway\OpenApi;
 use App\Gateway\ToolFailure;
+use App\Storage\StorageFailure;
 use App\Transport\McpTransport;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,6 +30,8 @@ final readonly class GatewayController
         private McpTransport $mcp,
         private Gateway $gateway,
         private Discovery $discovery,
+        private Sessions $sessions,
+        private Resolver $resolver,
         #[Target('gateway')] private RateLimiterFactoryInterface $limiter,
     ) {
     }
@@ -40,7 +45,7 @@ final readonly class GatewayController
     {
         try {
             $response = $this->dispatch($request, $operation);
-        } catch (InvalidConfiguration) {
+        } catch (InvalidConfiguration|StorageFailure) {
             $response = new JsonResponse(['error' => 'invalid_configuration'], 503);
         } catch (ToolFailure $error) {
             $response = new JsonResponse($error->payload(), $error->status);
@@ -63,14 +68,19 @@ final readonly class GatewayController
             return new JsonResponse(['error' => 'rate_limited'], 429, ['Retry-After' => $wait]);
         }
         $config = $this->config->load();
-        $caller = $config->authenticate($request->headers->get('Authorization', ''));
+        $caller = $this->sessions->authenticate($request, $config);
         if (!$caller) {
-            return new JsonResponse(['error' => 'unauthorized'], 401, ['WWW-Authenticate' => 'Bearer realm="MOSAIC"']);
+            $challenge = 'Bearer realm="MOSAIC"';
+            if ($config->security->provider) {
+                $challenge .= ', resource_metadata="'.$config->security->origin.'/.well-known/oauth-protected-resource/mcp", scope="mcp"';
+            }
+
+            return new JsonResponse(['error' => 'unauthorized'], 401, ['WWW-Authenticate' => $challenge]);
         }
         if ($request->isMethod('POST') && strlen(stream_get_contents($request->getContent(true), 262145)) > 262144) {
             throw new ToolFailure('request_too_large', 413);
         }
-        $catalog = new Catalog($caller, $config, $this->discovery);
+        $catalog = new Catalog($caller, $config, $this->discovery, $this->resolver);
 
         return match ($request->attributes->get('_route')) {
             'mcp' => $this->mcp->respond($request, $catalog),

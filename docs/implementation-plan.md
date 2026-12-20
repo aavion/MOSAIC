@@ -79,18 +79,24 @@ a denied second step and a failed mutation without automatic replay.
 
 ## 6. Complete authentication and personal credentials
 
-- [ ] Implement file persistence, encryption, key rotation, revocation and
+- [x] Implement file persistence, encryption, key rotation, revocation and
   expiry cleanup on requests. Test recovery from interrupted writes.
-- [ ] Integrate OAuth metadata, DCR, authorization code with PKCE, consent,
+- [x] Integrate OAuth metadata, DCR, authorization code with PKCE, consent,
   opaque tokens and refresh rotation. Add OIDC login, provider-specific
   identity mapping where needed and LDAP over TLS.
-- [ ] Implement ordered upstream credential resolution, exchange, custom
+- [x] Implement ordered upstream credential resolution, exchange, custom
   headers, single-use credential entry and owner-only replacement or deletion.
 
 **Exit check** Run a complete login and refresh against fixtures, then verify
 interoperability with Authentik in a test deployment. Reject wrong audience,
 redirect mismatch, code reuse, expired links and cross-user writes. Check that
 a 403 never triggers fallback and secrets never reach logs or response bodies.
+
+**Local verification** The simulated OIDC and LDAP flows pass. The
+[authentication guide](authentication.md) describes the supported settings.
+
+- [ ] Verify login, refresh and permission changes with a live Authentik
+  test account in a separate acceptance session.
 
 ## 7. Add the optional assistant
 

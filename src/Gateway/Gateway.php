@@ -7,6 +7,7 @@ namespace App\Gateway;
 use App\Access\Decision;
 use App\Catalog\Catalog;
 use App\Catalog\Entry;
+use App\Credentials\PersonalTokens;
 use App\Discovery\McpUpstream;
 use App\Workflow\Runner;
 use Opis\JsonSchema\CompliantValidator;
@@ -14,8 +15,12 @@ use Opis\JsonSchema\CompliantValidator;
 /** The shared execution boundary for gateway operations and qualified calls. */
 final readonly class Gateway
 {
-    public function __construct(private HttpExecutor $http, private Activity $activity, private McpUpstream $mcp)
-    {
+    public function __construct(
+        private HttpExecutor $http,
+        private Activity $activity,
+        private McpUpstream $mcp,
+        private ?PersonalTokens $personal = null,
+    ) {
     }
 
     /** @throws ToolFailure for unavailable operations or invalid arguments */
@@ -40,7 +45,8 @@ final readonly class Gateway
                 'list' => $catalog->page($args),
                 'help' => $this->help($catalog, $args),
                 'call' => $this->execute($catalog, $attempt, $args['arguments'], $runner),
-                'status', 'user' => $this->profile($catalog, 'user' === $name),
+                'status' => $this->profile($catalog, false),
+                'user' => $this->user($catalog, $args),
             };
             $outcome = 'success';
 
@@ -78,7 +84,7 @@ final readonly class Gateway
         }
         $this->validate($arguments, $entry->operation->schema);
 
-        return $entry;
+        return new Entry($catalog->target($entry->service, $deadline), $entry->operation, $entry->access);
     }
 
     /** Preserve object and array distinctions in dynamically selected JSON schemas. */
@@ -109,6 +115,38 @@ final readonly class Gateway
         ];
     }
 
+    /** Only a short-lived setup code can travel through a model. Secret entry happens in the browser. */
+    private function user(Catalog $catalog, array $args): array
+    {
+        $action = $args['action'] ?? 'profile';
+        if ('profile' === $action && !isset($args['service'])) {
+            return $this->profile($catalog, true);
+        }
+        if ('credentials' === $action && !isset($args['service'])) {
+            $services = [];
+            foreach ($catalog->services as $item) {
+                $service = $catalog->service($item['id']);
+                if ($service->auth?->personal()) {
+                    $services[] = $item + ['stored' => null !== $this->personal->get($catalog->caller, $service)];
+                }
+            }
+
+            return ['services' => $services];
+        }
+        if (!isset($args['service']) || !in_array($action, ['credential_start', 'credential_delete'], true)) {
+            throw new ToolFailure('invalid_arguments');
+        }
+        $target = $catalog->personal($args['service']);
+        if ('credential_delete' === $action) {
+            $this->personal->delete($catalog->caller, $target);
+
+            return ['service' => $target->id, 'deleted' => true];
+        }
+
+        return ['service' => $target->id, 'url' => $catalog->publicOrigin().'/credentials', 'expires_in' => PersonalTokens::LIFETIME,
+            'code' => $this->personal->start($catalog->caller, $target)];
+    }
+
     /** Read only the current identity and local activity, without probing upstream targets. */
     private function profile(Catalog $catalog, bool $includeActivity): array
     {
@@ -128,8 +166,8 @@ final readonly class Gateway
         foreach ($catalog->services as $item) {
             $connection = $catalog->service($item['id']);
             $services[] = $item + [
-                'credentials_configured' => null !== $connection->bearer,
-                'last_call' => $this->activity->lastCall($caller, $connection->version()),
+                'credentials_configured' => null !== $connection->auth || null !== $connection->credential,
+                'last_call' => $this->activity->lastCall($caller, $connection->targetKey()),
             ];
         }
 

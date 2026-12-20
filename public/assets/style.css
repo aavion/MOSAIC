@@ -1,0 +1,207 @@
+@font-face {
+    font-family: Outfit;
+    src: url("outfit.woff2") format("woff2");
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+/* Snowy Night Magic */
+:root {
+    --ink: #111c3d;
+    --text: #213362;
+    --link: #3a5290;
+    --hover: #5d73b5;
+    --canvas: #bbb5c2;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: Outfit, system-ui, sans-serif;
+}
+
+body { margin: 0; }
+
+.page {
+    display: grid;
+    grid-template-columns: 45% 51%;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: clamp(1.5rem, 4svh, 2.5rem) 4%;
+    container-type: inline-size;
+    box-sizing: border-box;
+    width: min(92%, max(54rem, 141svh), 89rem);
+    min-height: 100svh;
+    margin: auto;
+    padding-block: clamp(1.5rem, 6svh, 4rem);
+}
+
+header {
+    display: flex;
+    align-items: center;
+    gap: .32em;
+    font-size: 4.3cqw;
+    font-weight: 825;
+    line-height: 1;
+}
+
+header img { width: 1.36em; height: auto; }
+
+.landscape {
+    grid-area: 1 / 2 / span 2;
+    width: 100%;
+    height: auto;
+}
+
+main {
+    min-width: 0;
+    font-size: clamp(1.0625rem, 1.6cqw, 1.375rem);
+    overflow-wrap: anywhere;
+}
+
+h1 {
+    margin: 0 0 .28em -.035em;
+    font-size: max(2rem, 4.65cqw);
+    font-weight: 825;
+    line-height: .98;
+    letter-spacing: -.033em;
+    text-wrap: balance;
+}
+
+p {
+    margin: 0;
+    line-height: 1.32;
+    text-wrap: pretty;
+    color: var(--text);
+}
+
+p + p { margin-top: .75em; }
+a { color: var(--link); text-decoration: none; }
+a:hover { color: var(--hover); text-decoration: underline; }
+strong { font-weight: 700; }
+code { font-size: .9em; }
+
+.destination {
+    display: block;
+    margin-top: .75em;
+    padding: .7em;
+    background: rgb(255 255 255 / 25%);
+    border-left: .25em solid var(--link);
+}
+
+form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    margin-top: 1em;
+    padding-top: 1em;
+    border-top: 1px solid #aeb1b6;
+}
+
+label { flex-basis: 100%; min-width: 0; font-weight: 500; }
+
+input, button {
+    min-height: 44px;
+    padding: .52em .9em;
+    border: max(1px, .066em) solid;
+    border-radius: .44em;
+    color: var(--ink);
+    font: inherit;
+    line-height: 1.2;
+}
+
+input:not([type="hidden"]) {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-top: .25em;
+    background: rgb(255 255 255 / 25%);
+    border-color: var(--text);
+    font-weight: 400;
+}
+
+button {
+    display: flex;
+    align-items: center;
+    gap: .56em;
+    background: transparent;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+button svg { width: 1.33em; }
+button:is(:hover, :active) {
+    background: var(--ink);
+    color: white;
+    border-color: var(--ink);
+}
+
+:focus-visible { outline: 3px solid var(--link); outline-offset: 4px; }
+
+[role="status"] {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: .6em;
+    align-items: center;
+}
+
+[role="status"]::before {
+    content: "";
+    grid-row: span 2;
+    width: .84em;
+    aspect-ratio: 1;
+    background: #0d963c;
+    border: .36em solid #91b39d;
+    border-radius: 50%;
+}
+
+.unavailable::before {
+    background: #c4371e;
+    border-color: #e0b0b0;
+}
+
+/* .notice h1 { font-size: max(2.5rem, 7cqw); }
+.notice p { font-size: max(1.25rem, 2cqw); } */
+.notice a { margin-left: 2.1em; }
+.overview h1 { font-size: 9.35cqw; }
+.overview p { font-size: max(1.125rem, 2.5cqw); }
+.overview .copyright { margin: 0; font-size: .8rem; text-align: right; }
+
+.overview form {
+    justify-content: space-between;
+    gap: 1rem .5rem;
+    margin-top: 3.5cqw;
+    padding-top: 3.5cqw;
+}
+
+.overview button { font-size: max(.9375rem, 1.95cqw); }
+.overview [role="status"] { font-size: max(1.125rem, 2.4cqw); }
+.overview span {
+    font-size: max(.8125rem, .66em);
+    color: #384459;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 50rem), (orientation: portrait) and (max-width: 65rem) {
+    .page {
+        display: flex;
+        flex-direction: column;
+        padding-block: 1.5rem;
+        width: min(88%, max(28rem, 48svh), 38rem);
+    }
+
+    header { font-size: max(1.6rem, 7cqw); }
+    main { align-self: stretch; }
+    h1 { font-size: max(2rem, 10cqw); }
+    /*.notice h1 { font-size: 14cqw; }*/
+    .overview h1 { font-size: 19cqw; }
+    .overview p { font-size: max(1.125rem, 5cqw); }
+    .overview form { margin-top: 1.5rem; padding-top: 1.25rem; }
+    .landscape { align-self: center; width: min(86%, 33svh); }
+}
+
+@media (max-width: 24rem) {
+    button, .overview button { gap: .4em; padding-inline: .62em; font-size: .875rem; }
+}
+
+@media (max-width: 22rem) {
+    button { width: 100%; justify-content: center; }
+}

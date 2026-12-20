@@ -50,7 +50,7 @@ final readonly class Activity
             'tool' => $attempt?->operation->name,
         ]);
         if ($attempt) {
-            $last = $this->cache->getItem('mosaic.last.'.$principal->key().'.'.$attempt->service->version());
+            $last = $this->cache->getItem('mosaic.last.'.$principal->key().'.'.$attempt->service->targetKey());
             $this->cache->save($last->set(['time' => $event['time'], 'outcome' => $outcome])->expiresAfter(3600));
         }
 

@@ -26,3 +26,10 @@ services:
     mosaic.upstream_client:
         class: Symfony\Contracts\HttpClient\HttpClientInterface
         factory: ['Symfony\Component\HttpClient\HttpClient', create]
+
+    # Route matches include the full URI. Redact only the routing logger's OAuth context.
+    mosaic.router_listener:
+        parent: router_listener
+        decorates: router_listener
+        arguments:
+            $logger: '@App\Logging\RouteLogger'

@@ -45,7 +45,7 @@ final readonly class ValidateCommand
     private function checkSpecification(Connection $service, SymfonyStyle $io): void
     {
         try {
-            $tools = $this->importer->parse($service->openApi->contents, $service->bearer);
+            $tools = $this->importer->parse($service->openApi->contents, $service->secrets());
             $skipped = 0;
             foreach ($tools as $tool) {
                 if ($service->discovery->select($tool['name']) && isset($tool['error'])) {

@@ -7,6 +7,7 @@ namespace App\Catalog;
 use App\Access\Decision;
 use App\Access\Principal;
 use App\Configuration\GatewayConfig;
+use App\Credentials\Resolver;
 use App\Discovery\Discovery;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
@@ -22,11 +23,14 @@ final class Catalog
     private array $loaded = [];
     /** @var array<string, string> Errors encountered during a cross-service search. */
     private array $unavailable = [];
+    /** @var array<string, Connection> Credentials resolved for this request only. */
+    private array $targets = [];
 
     public function __construct(
         public readonly Principal $caller,
         private readonly GatewayConfig $config,
         private readonly Discovery $discovery,
+        private readonly ?Resolver $resolver = null,
     ) {
         $services = [];
         foreach ($config->connections as $service) {
@@ -63,6 +67,38 @@ final class Catalog
         }
 
         return $this->config->connections[$id];
+    }
+
+    /** Return a visible personal destination without starting discovery or a token exchange. */
+    public function personal(string $id): Connection
+    {
+        $service = $this->service($id);
+        if (!$service->auth?->personal()) {
+            throw new ToolFailure('personal_credentials_disabled', 403);
+        }
+
+        return $service;
+    }
+
+    /** Use the same configured host for MCP origin checks and browser forms. */
+    public function publicOrigin(): ?string
+    {
+        return $this->config->security->origin;
+    }
+
+    /** Use the same identity for remote discovery and execution. Static listings need no credentials. */
+    public function target(Connection $service, ?Deadline $deadline = null): Connection
+    {
+        if (!$service->auth) {
+            return $service;
+        }
+        if (!$this->resolver) {
+            throw new ToolFailure('credentials_unavailable', 503);
+        }
+
+        return $this->targets[$service->id] ??= $this->resolver->resolve(
+            $service, $this->caller, $this->config->security, $deadline,
+        );
     }
 
     /** Provide the same answer for a missing tool and one that cannot be disclosed. */
@@ -144,6 +180,9 @@ final class Catalog
     {
         if (isset($this->loaded[$service->id])) {
             return $this->loaded[$service->id];
+        }
+        if ($service->discovery && null === $service->openApi?->contents) {
+            $service = $this->target($service, $deadline);
         }
         $tools = $service->discovery ? $this->discovery->operations($service, $this->caller, deadline: $deadline) : $service->tools;
         $entries = [];

@@ -101,6 +101,26 @@ final class OpenApiUpstreamTest extends TestCase
         }
     }
 
+    /** A revoked token must invalidate its cached catalog without repeating the request. */
+    public function testRefusedRefresh(): void
+    {
+        $http = new MockHttpClient([new MockResponse(self::SPEC), new MockResponse('Private diagnostic', ['http_code' => 401])]);
+        $clock = new MockClock();
+        $discovery = new Discovery(new McpUpstream($http), new OpenApiUpstream($http), new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()), $clock);
+        $caller = new Principal('alex', 'alex', []);
+        $service = $this->service('good');
+        self::assertCount(1, $discovery->operations($service, $caller));
+        $clock->sleep(3601);
+        try {
+            $discovery->operations($service, $caller);
+            self::fail('OpenAPI used a stale catalog after a refusal.');
+        } catch (ToolFailure) {
+            self::assertSame([], $discovery->previous($service, $caller));
+        }
+        self::assertSame(2, $http->getRequestsCount());
+    }
+
     /** A broken first service must not prevent discovery or execution of a healthy second one. */
     public function testServiceIsolation(): void
     {

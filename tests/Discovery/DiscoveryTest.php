@@ -21,6 +21,7 @@ use App\Tests\Fixtures\Upstreams;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
@@ -127,6 +128,23 @@ final class DiscoveryTest extends TestCase
         $this->clock->sleep(300);
         $this->expectException(ToolFailure::class);
         $this->discovery->operations($this->git, $this->alex);
+    }
+
+    /** A refused refresh must discard the listing even inside the grace period. */
+    public function testAuthorizationRefusal(): void
+    {
+        $http = $this->fixtures->client();
+        $discovery = new Discovery(new McpUpstream($http), new OpenApiUpstream($http), new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()), $this->clock);
+        self::assertCount(2, $discovery->operations($this->git, $this->alex));
+        $this->clock->sleep(61);
+        $http->setResponseFactory(new MockResponse('', ['http_code' => 403]));
+        try {
+            $discovery->operations($this->git, $this->alex);
+            self::fail('MCP used a stale catalog after a refusal.');
+        } catch (ToolFailure) {
+            self::assertSame([], $discovery->previous($this->git, $this->alex));
+        }
     }
 
     /** Replacing a credential must never reuse the previous service's stale snapshot. */
