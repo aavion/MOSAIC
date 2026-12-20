@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Configuration;
 
+use App\Catalog\OpenApiSource;
+use App\Discovery\InputContract;
+use App\Gateway\ToolFailure;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Validator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -34,12 +37,43 @@ final readonly class YamlFiles
         }
         foreach ($root->connections as $index => $connection) {
             $connection = clone $connection;
-            $section = 'mcp' === $connection->type ? 'selectors' : 'tools';
+            $section = 'http' === $connection->type ? 'tools' : 'selectors';
             $connection->tools = $this->expand($connection->tools ?? [], $section, $schema, [], $documents);
             $root->connections[$index] = $connection;
         }
 
         return $root;
+    }
+
+    /** Capture local specifications in the request snapshot. Remote discovery stays lazy. */
+    public function specification(string $location): OpenApiSource
+    {
+        if (str_starts_with($location, '/')) {
+            return new OpenApiSource($location);
+        }
+        $path = $this->path($location, true);
+        $contents = @file_get_contents($path, length: OpenApiSource::MAX_BYTES + 1);
+        if (false === $contents || strlen($contents) > OpenApiSource::MAX_BYTES) {
+            throw new InvalidConfiguration("Cannot read $location within the specification size limit.");
+        }
+
+        return new OpenApiSource($location, $contents);
+    }
+
+    /** Resolve symlinks before checking that the file is below the configuration root. */
+    private function path(string $file, bool $allowJson = false): string
+    {
+        $extensions = $allowJson ? ['yaml', 'yml', 'json'] : ['yaml', 'yml'];
+        if (!preg_match('~\A[\w./-]+\z~', $file) || str_contains($file, '..') || str_starts_with($file, '/')
+            || !in_array(pathinfo($file, PATHINFO_EXTENSION), $extensions, true)) {
+            throw new InvalidConfiguration("Invalid configuration path: $file.");
+        }
+        $path = realpath($this->directory.'/'.$file);
+        if (!$path || !str_starts_with($path, realpath($this->directory).'/') || !is_file($path)) {
+            throw new InvalidConfiguration("Invalid configuration path: $file.");
+        }
+
+        return $path;
     }
 
     /** Expand lists in declaration order. The active stack detects recursive includes. */
@@ -68,11 +102,7 @@ final readonly class YamlFiles
         if (count($stack) >= 16 || in_array($file, $stack, true) || count($documents) >= 256) {
             throw new InvalidConfiguration("Circular or excessive includes at $file.");
         }
-        $path = realpath($this->directory.'/'.$file);
-        if (!preg_match('~\A[\w./-]+\.ya?ml\z~', $file) || str_contains($file, '..') || str_starts_with($file, '/')
-            || !$path || !str_starts_with($path, realpath($this->directory).'/') || !is_file($path)) {
-            throw new InvalidConfiguration("Invalid configuration path: $file.");
-        }
+        $path = $this->path($file);
         $key = $section.':'.$path;
         if (++$documents['reads'] > 512) {
             throw new InvalidConfiguration('Too many includes.');
@@ -86,11 +116,33 @@ final readonly class YamlFiles
             $documents[$key] = $this->cache->get('mosaic.yaml.'.$version, function (ItemInterface $item) use ($file, $section, $yaml, $schema) {
                 $item->expiresAfter(3600);
 
-                return $this->validate($file, $section, $yaml, $schema);
+                $data = $this->validate($file, $section, $yaml, $schema);
+                $this->checkInputs($file, $data);
+
+                return $data;
             });
         }
 
         return clone $documents[$key];
+    }
+
+    /** Check declared tools once per file revision, before merging included lists. */
+    private function checkInputs(string $file, \stdClass $data): void
+    {
+        $contract = null;
+        foreach ([$data, ...($data->connections ?? [])] as $node) {
+            foreach ($node->tools ?? [] as $tool) {
+                if (!isset($tool->inputSchema)) {
+                    continue;
+                }
+                $contract ??= new InputContract();
+                try {
+                    $contract->validate((array) $tool->inputSchema);
+                } catch (ToolFailure) {
+                    throw new InvalidConfiguration("$file: invalid inputSchema for $tool->name.");
+                }
+            }
+        }
     }
 
     /** Validate each file independently so errors point to the source file. */
@@ -106,7 +158,7 @@ final readonly class YamlFiles
         if (null !== $section) {
             $list = match ($section) {
                 'tools' => $rules->{'$defs'}->connection->properties->tools,
-                'selectors' => $rules->{'$defs'}->mcp->properties->tools,
+                'selectors' => $rules->{'$defs'}->discoverable->properties->tools,
                 default => $rules->properties->$section,
             };
             $section = 'selectors' === $section ? 'tools' : $section;

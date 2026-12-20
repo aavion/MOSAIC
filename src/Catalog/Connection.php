@@ -20,13 +20,14 @@ final readonly class Connection
         public array $tools,
         #[\SensitiveParameter] public ?string $bearer,
         public ?DiscoveryOptions $discovery = null,
+        public ?OpenApiSource $openApi = null,
     ) {
     }
 
     /** Separate catalog and availability data across target or credential changes. */
     public function version(): string
     {
-        return hash('sha256', serialize([$this->id, $this->server, $this->bearer]));
+        return hash('sha256', serialize([$this->id, $this->server, $this->bearer, $this->openApi?->location]));
     }
 
     /** Reject clear-text credential echoes after decoding JSON escapes. */

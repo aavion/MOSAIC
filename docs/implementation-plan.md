@@ -52,7 +52,8 @@ upstream requests. Test malformed input and a failing service.
 
 - [x] Implement MCP pagination, filtering, selector files, shared and personal
   scopes, manual refresh and lazy expiry for supported input contracts.
-- [ ] Import OpenAPI JSON/YAML and extend the supported schema set.
+- [x] Import OpenAPI 3.0 and 3.1 JSON/YAML, validate nested inputs and
+  report unsupported operations with `--report`.
 - [x] Use per-catalog locks, atomic publication and bounded stale results.
   Separate data freshness from authorization freshness.
 - [x] Add `mosaic:discover [service] --user=ID --format=yaml`, JSON export, `--diff`

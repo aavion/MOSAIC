@@ -6,28 +6,30 @@ namespace App\Discovery;
 
 use App\Gateway\ToolFailure;
 use Mcp\Schema\Tool;
-use Opis\JsonSchema\Validator;
 
-/** Import only supported scalar contracts. Remote schemas never control request headers. */
+/** Collect validated listings. Only stable names and safe codes survive an unsupported contract. */
 final class RemoteTools
 {
-    private readonly \stdClass $contract;
-    private readonly Validator $validator;
     private array $tools = [];
     private int $bytes = 0;
 
-    public function __construct()
+    public function __construct(private readonly InputContract $contract = new InputContract())
     {
-        $schema = json_decode(file_get_contents(__DIR__.'/../../resources/mosaic.schema.json'), flags: JSON_THROW_ON_ERROR);
-        $this->contract = (object) ['$defs' => $schema->{'$defs'}, '$ref' => '#/$defs/input'];
-        $this->validator = new Validator();
     }
 
-    /** Refuse an inconsistent snapshot instead of silently weakening constraints. */
+    /** Keep MCP execution metadata separate from the gateway's HTTP mappings. */
     public function add(Tool $tool, #[\SensitiveParameter] ?string $bearer): void
     {
-        $name = $tool->name;
-        $data = ['name' => $name, 'description' => $tool->description ?? $name, 'inputSchema' => $tool->inputSchema];
+        $this->record($tool->name, [
+            'description' => $tool->description ?? $tool->name,
+            'inputSchema' => $tool->inputSchema,
+        ], $bearer);
+    }
+
+    /** Reject ambiguous names, credential echoes and oversized snapshots as a whole. */
+    public function record(string $name, array $definition, #[\SensitiveParameter] ?string $bearer): void
+    {
+        $data = ['name' => $name] + $definition;
         $json = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $this->bytes += strlen($json);
         if ($this->bytes > 8_388_608 || count($this->tools) >= 10000) {
@@ -37,9 +39,12 @@ final class RemoteTools
             || (null !== $bearer && str_contains($json, $bearer))) {
             throw new ToolFailure('invalid_upstream_catalog', 503);
         }
-        $input = json_decode($json, depth: 32, flags: JSON_THROW_ON_ERROR)->inputSchema;
-        if (!$this->validator->validate($input, $this->contract)->isValid()) {
-            throw new ToolFailure('unsupported_upstream_schema', 503);
+        if (!isset($data['error'])) {
+            try {
+                $this->contract->validate($data['inputSchema']);
+            } catch (ToolFailure $error) {
+                $data = ['name' => $name, 'error' => $error->getMessage()];
+            }
         }
         $this->tools[$name] = $data;
     }

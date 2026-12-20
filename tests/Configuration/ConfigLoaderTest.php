@@ -70,6 +70,26 @@ final class ConfigLoaderTest extends TestCase
         $this->loader->load();
     }
 
+    /** Diagnose contradictory field constraints in the source file, including nested includes. */
+    public function testInvalidInputContract(): void
+    {
+        $path = $this->directory.'/mosaic/weather.yaml';
+        $original = file_get_contents($path);
+        $this->loader->load();
+        file_put_contents($path, str_replace('minLength: 1', 'minLength: 101', $original));
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('mosaic/weather.yaml');
+        $this->loader->load();
+    }
+
+    /** Reject escapes even when the file exists through a symlink. */
+    public function testSpecSymlink(): void
+    {
+        symlink(__DIR__.'/../Fixtures/mcp.yaml', $this->directory.'/redirect.yaml');
+        $this->expectException(InvalidConfiguration::class);
+        (new YamlFiles($this->directory, $this->cache))->specification('redirect.yaml');
+    }
+
     /** Invalid files must never silently become permissive. */
     #[DataProvider('invalidFiles')]
     public function testInvalidConfig(string $yaml): void
@@ -91,6 +111,13 @@ final class ConfigLoaderTest extends TestCase
         $base = 'prefix: git, type: http, name: Git, server: https://git.example.org';
         yield 'duplicate prefix' => ["connections: [{id: a, $base, tools: [$tool]}, {id: b, $base, tools: [$tool]}]"];
         yield 'duplicate tool' => ["connections: [{id: a, $base, tools: [$tool, $tool]}]"];
+        $api = 'id: web, name: Web, prefix: web, server: https://api.example.org';
+        yield 'spec URL' => ["connections: [{ $api, type: openapi, specs: https://other.example.org/openapi.json}]"];
+        yield 'network path' => ["connections: [{ $api, type: openapi, specs: //other.example.org/openapi.json}]"];
+        yield 'traversal spec' => ["connections: [{ $api, type: openapi, specs: /../openapi.json}]"];
+        yield 'missing spec' => ["connections: [{ $api, type: openapi, specs: missing.json}]"];
+        yield 'specs on MCP' => ["connections: [{ $api, type: mcp, specs: /openapi.json}]"];
+        yield 'invalid connection' => ["connections: [{ $api, type: openapi, policy: allow}]"];
         yield 'untrusted path' => ["connections: [{id: a, $base, tools: [".str_replace('/one', '//host', $tool).']}]'];
     }
 }

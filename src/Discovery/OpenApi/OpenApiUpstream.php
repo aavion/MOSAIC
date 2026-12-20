@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Discovery\OpenApi;
+
+use App\Catalog\Connection;
+use App\Catalog\OpenApiSource;
+use App\Gateway\ToolFailure;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/** Read local specifications or fetch from the same API base used for execution. */
+final readonly class OpenApiUpstream
+{
+    public function __construct(
+        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $http,
+        private Importer $importer = new Importer(),
+    ) {
+    }
+
+    /** Load a single complete snapshot. Only remote specifications need a request. */
+    public function discover(Connection $service): array
+    {
+        $contents = $service->openApi->contents ?? $this->download($service);
+
+        return $this->importer->parse($contents, $service->bearer);
+    }
+
+    /** Limit decompressed bytes and refuse redirects before reading the response body. */
+    private function download(Connection $service): string
+    {
+        $options = ['max_redirects' => 0, 'timeout' => 5, 'max_duration' => 10, 'buffer' => false];
+        if (null !== $service->bearer) {
+            $options['auth_bearer'] = $service->bearer;
+        }
+        try {
+            $url = rtrim($service->server, '/').$service->openApi->location;
+            $response = $this->http->request('GET', $url, $options);
+            if (200 !== $response->getStatusCode()) {
+                $response->cancel();
+                throw new ToolFailure('specification_unavailable', 503);
+            }
+            $contents = '';
+            foreach ($this->http->stream($response) as $chunk) {
+                $contents .= $chunk->getContent();
+                if (strlen($contents) > OpenApiSource::MAX_BYTES) {
+                    $response->cancel();
+                    throw new ToolFailure('specification_too_large', 503);
+                }
+            }
+
+            return $contents;
+        } catch (ExceptionInterface) {
+            throw new ToolFailure('specification_unavailable', 503);
+        }
+    }
+}

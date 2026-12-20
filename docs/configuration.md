@@ -61,9 +61,8 @@ aliases and paths outside the root. Jinja rendering belongs in Ansible.
 
 For HTTP connections, declare a fixed HTTPS server and a list of operations
 as in [weather.yaml](examples/weather.yaml). GET maps properties to query
-parameters. POST sends a JSON object. The input contract accepts scalar
-properties with optional length or numeric bounds. No input contract means
-no arguments. Responses must be JSON or empty. Redirects are disabled.
+parameters. POST sends a JSON object. Omit `inputSchema` for operations
+that take no arguments. Responses must be JSON or empty. Redirects are disabled.
 Operators can deliberately target internal services. Restrict write access
 to configuration and control outbound traffic at the host.
 
@@ -103,15 +102,94 @@ policy. The nearest policy applies if no explicit group rule resolves access.
 `policy: hidden` on a service or tool suppresses it. Use `state: hold` to keep
 an otherwise permitted operation visible but blocked even after a group grant.
 
+## Import an OpenAPI service
+
+Use the [tracker profile](examples/openapi.yaml) with the local key from
+the first section. In a fresh checkout, use that profile in place of
+`docs/examples/mosaic.yaml`. For an existing profile, copy only the tracker
+entry into `connections` and check its `permit` groups.
+
+```sh
+mkdir -p config/mosaic
+cp -n docs/examples/issues.yaml config/mosaic/issues.yaml
+cp -n docs/examples/openapi.yaml config/mosaic.local.yaml
+php bin/console mosaic:validate
+php bin/console mosaic:discover tracker --user=local-alex --report --format=json --dry-run
+```
+
+The example imports [two operations](examples/issues.yaml) offline.
+`tr_list_issues` is callable and `tr_create_issue` is on hold. The example
+uses a reserved host. Set `server` to your own compatible API before calling it.
+
+| Setting on an `openapi` connection | Source |
+| --- | --- |
+| `specs: mosaic/issues.yaml` | File under `config/` with a `.yaml`, `.yml` or `.json` extension |
+| `specs: /schema.json` | HTTPS GET to the configured API base plus `/schema.json` |
+| No `specs` key | HTTPS GET to the configured API base plus `/openapi.json` |
+
+With `server: https://tracker.example.org/v1`, the default URL ends in
+`/v1/openapi.json`. MOSAIC ignores document servers and security schemes.
+Only the configured connection supplies credentials for the download and
+calls. URLs in `specs`, redirects, YAML aliases and external references are
+disabled. Specification files and downloads are limited to 2 MiB.
+
+MOSAIC uses `operationId` when present. Otherwise it joins the lowercase
+method and path with runs of punctuation replaced by underscores.
+For example, `GET /projects/{project}/issues` becomes `get_projects_project_issues`.
+Names must start with an ASCII letter or digit and contain at most 63 letters,
+digits, underscores, dots or hyphens before prefixing. Duplicate or invalid
+names fail discovery for the service.
+
+### Map an operation to arguments
+
+The importer reads `paths` in OpenAPI 3.0.x and 3.1.x documents. It supports
+GET, POST, PUT, PATCH and DELETE. Use scalar path and query arguments by
+name. A path parameter must fill a whole segment. A parameter on an operation
+overrides one with the same name and location on its path. Put a JSON request
+payload under `body` for methods other than GET. The gateway rejects ambiguous
+names across locations. These are the MCP arguments for the tracker example.
+
+```text
+call {"tool":"tr_list_issues","arguments":{"project":"mosaic","state":"open"}}
+call {"tool":"tr_create_issue","arguments":{"project":"mosaic","notify":false,"body":{"title":"Review","labels":["docs"]}}}
+```
+
+The first call sends `GET /v1/projects/mosaic/issues?state=open`. An HTTP
+client can send `{"project":"mosaic","state":"open"}` to
+`POST /api/tools/tr_list_issues`. The second call requires an operator to
+remove `state: hold` before execution. Only the value of `body` becomes the
+upstream JSON payload.
+
+### Input contracts and skipped operations
+
+MCP, OpenAPI and declared HTTP tools share the same validation rules. Use
+typed objects, arrays with `items`, strings, numbers, integers and booleans.
+Supported constraints include required fields, boolean `additionalProperties`,
+size and numeric bounds, `multipleOf` and scalar enums. Supported string
+formats are `date`, `date-time`, `email`, `uuid`, `ipv4` and `ipv6`.
+Scalar defaults are descriptive. MOSAIC never fills in omitted arguments.
+The [schema](../resources/mosaic.schema.json) lists the accepted keywords.
+
+OpenAPI inputs may reference local entries in `components.parameters`,
+`components.requestBodies` and `components.schemas`. References must stand
+alone. A tool with an unsupported input, such as a required header, a
+multipart-only body, `pattern` or `oneOf`, stays out of the callable catalog.
+Use `--report` to inspect skipped names and reasons. A malformed document,
+an unsupported path item reference or an interrupted transfer prevents
+publication of the entire new snapshot.
+
 ## Refresh and export
 
 A search, service lookup or OpenAPI request loads the relevant catalogs.
 The default refresh interval is 60 minutes. Zero keeps a successful listing
-until manual refresh or cache loss. Personal cache keys include the caller,
+until manual refresh or cache loss. A change to a local specification takes
+effect even at interval zero. The next lookup reimports that service without
+using its previous revision as a fallback. Personal cache keys include the caller,
 groups and upstream credential version. Use `shared` only if every caller
 sees the same upstream definition. Access checks always run locally.
 
 ```sh
+php bin/console mosaic:discover git --user=local-alex --report --dry-run
 php bin/console mosaic:discover git --user=local-alex --diff --dry-run
 php bin/console mosaic:discover git --user=local-alex --format=yaml
 php bin/console mosaic:discover --user=local-alex --format=json
@@ -119,11 +197,23 @@ php bin/console mosaic:discover --user=local-alex --format=json
 
 The command requires a local user ID and applies the current selectors and
 permissions. A single service produces a reusable `tools` list. Without a
-service, output is keyed by service ID. `--diff` compares visible names with
-the cached listing. `--dry-run` still contacts the service but leaves the
-discovery cache unchanged. Check the exit status before accepting any output.
-An empty single-service export fails because importing an empty list would
-enable every discovered name. Review the output before changing access rules.
+service, output is keyed by service ID.
+
+- `--report` shows qualified tools, access decisions and input schemas. The
+  `unsupported` list pairs visible upstream names with a reason code.
+- `--diff` compares with the cached catalog under the current access rules.
+  It lists added, removed and changed upstream names. Changes include
+  descriptions, schemas and execution mappings.
+- `--dry-run` preserves the cached catalog. Remote services still receive a
+  request. Use it with either `--report` or `--diff` to preview a refresh.
+
+For Semaphore, capture the default single-service YAML output in a temporary
+file. Check the exit status and review the selectors. Store the approved
+file under `config/mosaic/` and reference it with
+`tools: [{file: mosaic/approved.yaml}]` on the same connection. Run
+`mosaic:validate` before deployment. Validation checks local specifications
+offline and warns about unsupported selected operations. An empty export
+fails because importing an empty list would enable every discovered name.
 
 A request holding the catalog lock refreshes it synchronously. Other readers
 can use a complete snapshot for up to five minutes after expiry. Cold readers

@@ -99,7 +99,7 @@ their own prefix and use the same registry.
 | Connection type | Source of operations |
 | --- | --- |
 | `mcp` | Paginated MCP tool discovery over Streamable HTTP |
-| `openapi` | Operations from JSON or YAML specifications |
+| `openapi` | Operations from local JSON or YAML files or an HTTPS path under the configured API base |
 | `http` | Explicit method, path, parameter mappings and schemas |
 | `virtual` | Declarative sequences of qualified calls |
 | `stdio` | Optional local MCP process with fixed operator-defined command and arguments |
@@ -142,6 +142,13 @@ When tools are omitted or empty, discover all supported operations on first
 use. A nonempty list selects explicit names, file entries or glob matches
 such as `get_*`. Fetch missing schemas as needed. Apply all matching group
 restrictions and reject ambiguous overrides. Discovery never changes YAML.
+For OpenAPI, use the operation ID or derive a stable name from method and
+path. Resolve supported component references within the same document. Bind
+path and query parameters by name and reserve `body` for JSON payloads.
+Use only the configured API base for discovery and execution. Keep unsupported
+operations out of the callable catalog. Report their names and safe reason
+codes to operators subject to the same visibility rules as supported tools.
+
 An interval in minutes controls refresh. Zero disables periodic refresh after
 initial discovery. Operators can always request a manual refresh.
 
@@ -167,6 +174,7 @@ fail closed if policy or identity configuration cannot be validated.
 | Change | Recompute |
 | --- | --- |
 | Service endpoint or discovery identity | That service's catalog and dependent views |
+| Local specification contents | The affected service's catalog, even with periodic refresh disabled |
 | Tool file or workflow mapping | Referencing definitions and derived contracts |
 | Group rule or local account | Affected access decisions and personalized views |
 | Help file or assistant context | Corresponding text or prompt only |

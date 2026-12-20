@@ -7,8 +7,9 @@ One gateway for many services. Five tools for your client.
 [Configuration](docs/configuration.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
-> Development preview. Local API keys, Streamable HTTP, MCP discovery,
-> declarative HTTP calls and an authenticated OpenAPI document are available.
+> Development preview. Connect MCP servers, import OpenAPI 3.0 and 3.1
+> operations or declare HTTP calls in YAML. Clients can use Streamable HTTP
+> or an authenticated OpenAPI document with a local API key.
 > The default installation accepts no credentials.
 
 ## Find a tool without loading the entire catalog
@@ -47,7 +48,8 @@ flowchart LR
 ```
 
 - **Configure with files.** Use YAML directly or render it with Ansible.
-  Export discovered MCP tool names for review in Semaphore.
+  [Inspect imported operations](docs/configuration.md#import-an-openapi-service)
+  and export a tool allowlist for review in Semaphore.
 - **Control access.** Apply group rules to services and tools. Both transports
   check the same permissions on every call.
 - **Run on one server.** Refresh catalogs on demand with Symfony Cache and
@@ -68,7 +70,7 @@ Check `/healthz` and `/readyz` on the URL printed by the CLI. Follow the
 [configuration guide](docs/configuration.md) to create a local API key, add
 a service and inspect the resulting OpenAPI document.
 
-OAuth, LDAP, personal credentials, OpenAPI **import**, composed tools and
+OAuth, LDAP, personal credentials, composed tools and
 the optional `ask` assistant are planned. See the [review notes](docs/review.md)
 for current limitations. Report vulnerabilities privately as described in
 the [security policy](SECURITY.md).

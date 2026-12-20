@@ -24,17 +24,36 @@ during setup. Review advisories and upstream support before deployment and
 after each dependency update. Composer 2.9.5 itself emits a PHP 8.6
 `spl_object_hash` deprecation. PHPUnit runs without that warning.
 
+## OpenAPI import
+
+The importer covers an [explicit subset](configuration.md#import-an-openapi-service)
+of [OpenAPI 3.0](https://spec.openapis.org/oas/v3.0.4.html#operation-object)
+and [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html#operation-object).
+It reads operation inputs and binds them to the operator's API base. Full
+document validation and upstream response schema validation are outside this
+preview. The generated client document still targets OpenAPI 3.0.3.
+
+PHP JSON and Symfony YAML preserve the distinction between maps and lists.
+The importer resolves only local component references in supported positions.
+The independent test parser stays in development. Its file reader can resolve
+external references and its object model targets 3.0. Opis checks input
+schemas and request arguments with default insertion disabled. This change
+adds no production dependency.
+
+A skipped operation contributes only its name and a reason code to the
+cached listing. Use `mosaic:discover --report --dry-run` with a service and
+user to review compatibility before export. The report can contain descriptions
+and examples of user-facing values. Treat upstream text as untrusted.
+
 ## Decisions for the next iteration
 
-1. **OpenAPI import.** Decide whether the initial importer should cover
-   OpenAPI 3.0 alone or also 3.1. Keep remote references disabled and bind
-   calls to the operator's configured server. Test a representative redacted
-   specification before adding a parser to production.
-2. **Schema compatibility.** The current importer accepts flat object inputs
-   with scalar properties. A remote contract outside that subset rejects
-   the snapshot. Determine which nested shapes and constraints matter for
-   real services. Report unsupported tools explicitly if partial catalogs
-   become acceptable. Never silently discard validation constraints.
+1. **Compatibility.** Review a redacted specification from a real service.
+   Use the skipped operations to prioritize support for additional input
+   formats, parameter styles and schema composition. Keep validation consistent
+   across MCP, HTTP and the generated client document.
+2. **Composed tools.** Define the smallest useful mapping between steps.
+   Specify how to handle a failed step after a successful mutation. Keep
+   authorization checks at every step and avoid automatic retries.
 3. **OAuth.** Evaluate league/oauth2-server 9.5.0 (MIT) in isolation. Its
    [authorization code flow](https://oauth2.thephpleague.com/authorization-server/auth-code-grant/)
    normally issues JWTs. Its [repository interfaces](https://oauth2.thephpleague.com/access-token-repository-interface/)
@@ -55,7 +74,9 @@ after each dependency update. Composer 2.9.5 itself emits a PHP 8.6
 
 Local tests use synthetic keys, mocked HTTP exchanges and a fake clock.
 They include a catalog of 1,001 tools, a competing refresh, failed pagination,
-credential rotation, access changes, export and reimport. A separate local
+credential rotation, access changes, export and reimport. The OpenAPI checks
+cover local file replacements, remote redirects and stream limits, invalid
+component references, held operations and nested JSON payloads. A separate local
 production installation was checked over HTTP with synthetic credentials.
 It accepted a changed hold rule on the next request and failed closed on
 invalid YAML policy. No real IdP, external service, ChatGPT or Aster account

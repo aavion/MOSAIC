@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Command;
 
 use App\Command\DiscoverCommand;
+use App\Command\ValidateCommand;
 use App\Configuration\ConfigLoader;
 use App\Configuration\YamlFiles;
 use App\Discovery\Discovery;
 use App\Discovery\McpUpstream;
+use App\Discovery\OpenApi\Importer;
+use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Tests\Fixtures\Upstreams;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -34,8 +37,9 @@ final class DiscoverCommandTest extends TestCase
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         $clock = new MockClock();
         $cache = new ArrayAdapter();
-        $upstream = new McpUpstream((new Upstreams($clock))->client());
-        $discovery = new Discovery($upstream, $cache, new LockFactory(new InMemoryStore()), $clock);
+        $http = (new Upstreams($clock))->client();
+        $upstream = new McpUpstream($http);
+        $discovery = new Discovery($upstream, new OpenApiUpstream($http), $cache, new LockFactory(new InMemoryStore()), $clock);
         $this->loader = new ConfigLoader(new YamlFiles($this->directory, $cache), 'mcp.yaml');
         $this->tester = new CommandTester(new DiscoverCommand($this->loader, $discovery));
     }
@@ -78,6 +82,55 @@ final class DiscoverCommandTest extends TestCase
         $result = $this->tester->run(self::INPUT);
         self::assertNotSame(0, $result->statusCode);
         self::assertStringNotContainsString('tools:', $result->getOutput());
+    }
+
+    /** A local document has offline diagnostics. A remote document needs discovery. */
+    public function testOfflineValidation(): void
+    {
+        $validate = new CommandTester(new ValidateCommand($this->loader, new Importer()));
+        $file = $this->directory.'/mcp.yaml';
+        $config = str_replace('type: mcp', 'type: openapi', file_get_contents($file));
+        file_put_contents($file, $config);
+        self::assertSame(0, $validate->run([])->statusCode);
+
+        $spec = $this->directory.'/api.yaml';
+        file_put_contents($file, $config."    specs: api.yaml\n");
+        file_put_contents($spec, 'invalid: document');
+        $failure = $validate->run([]);
+        self::assertSame(1, $failure->statusCode);
+        self::assertStringContainsString('api.yaml: invalid_openapi', $failure->getOutput());
+
+        $original = file_get_contents(__DIR__.'/../../docs/examples/issues.yaml');
+        file_put_contents($spec, str_replace('maxLength: 160', 'pattern: abc', $original));
+        $warning = $validate->run([]);
+        self::assertSame(0, $warning->statusCode);
+        self::assertStringContainsString('skipped 1 operation', $warning->getOutput());
+        file_put_contents($file, "    tools: [{name: list_issues}]\n", FILE_APPEND);
+        self::assertStringNotContainsString('skipped', $validate->run([])->getOutput());
+    }
+
+    /** Diagnostics respect selection and policy even when a contract cannot be imported. */
+    public function testReportAndChangedContracts(): void
+    {
+        $spec = $this->directory.'/api.yaml';
+        $original = file_get_contents(__DIR__.'/../../docs/examples/issues.yaml');
+        file_put_contents($spec, $original);
+        $config = str_replace('type: mcp', "type: openapi\n    specs: api.yaml", file_get_contents($this->directory.'/mcp.yaml'));
+        file_put_contents($this->directory.'/mcp.yaml', $config);
+        $this->tester->run(self::INPUT);
+        file_put_contents($spec, str_replace('maxLength: 160', 'maxLength: 80', $original));
+        $diff = $this->tester->run(self::INPUT + ['--diff' => true, '--dry-run' => true]);
+        self::assertSame(['create_issue'], Yaml::parse($diff->getOutput())['changed']);
+        file_put_contents($spec, str_replace('maxLength: 160', 'pattern: abc', $original));
+        $report = $this->tester->run(self::INPUT + ['--report' => true, '--format' => 'json']);
+        $data = json_decode($report->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['gh_list_issues'], array_column($data['tools'], 'name'));
+        self::assertSame([['name' => 'create_issue', 'reason' => 'unsupported_upstream_schema']], $data['unsupported']);
+        file_put_contents($this->directory.'/mcp.yaml', $config."    tools: [{name: create_issue, policy: hidden}, {name: list_issues}]\n");
+        $safe = $this->tester->run(self::INPUT + ['--report' => true]);
+        self::assertSame(0, $safe->statusCode);
+        self::assertSame([], Yaml::parse($safe->getOutput())['unsupported']);
+        self::assertStringNotContainsString('create_issue', $safe->getOutput());
     }
 
     /** Replace the selector section in the temporary fixture. */

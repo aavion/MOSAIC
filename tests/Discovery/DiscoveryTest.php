@@ -15,6 +15,7 @@ use App\Configuration\GatewayConfig;
 use App\Configuration\YamlFiles;
 use App\Discovery\Discovery;
 use App\Discovery\McpUpstream;
+use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Gateway\ToolFailure;
 use App\Tests\Fixtures\Upstreams;
 use PHPUnit\Framework\TestCase;
@@ -37,8 +38,9 @@ final class DiscoveryTest extends TestCase
     {
         $this->clock = new MockClock();
         $this->fixtures = new Upstreams($this->clock);
-        $this->remote = new McpUpstream($this->fixtures->client());
-        $this->discovery = new Discovery($this->remote, new ArrayAdapter(), new LockFactory(new InMemoryStore()), $this->clock);
+        $http = $this->fixtures->client();
+        $this->remote = new McpUpstream($http);
+        $this->discovery = new Discovery($this->remote, new OpenApiUpstream($http), new ArrayAdapter(), new LockFactory(new InMemoryStore()), $this->clock);
         $this->alex = new Principal('alex', 'alex', []);
         $this->git = $this->service(new DiscoveryOptions(1, false, []));
     }

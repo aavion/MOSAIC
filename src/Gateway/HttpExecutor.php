@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Gateway;
 
 use App\Catalog\Entry;
+use App\Catalog\Operation;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -23,20 +24,17 @@ final readonly class HttpExecutor
     /** Send validated arguments once and return only a successful JSON response. */
     public function execute(Entry $entry, \stdClass $arguments): array
     {
-        $tool = $entry->operation;
         $service = $entry->service;
         $options = ['max_redirects' => 0, 'max_duration' => 10, 'timeout' => 5, 'buffer' => false];
         if (null !== $service->bearer) {
             $options['auth_bearer'] = $service->bearer;
         }
-        if ('GET' === $tool->method) {
-            $options['query'] = (array) $arguments;
-        } else {
-            $options['json'] = $arguments;
-        }
 
         try {
-            $response = $this->client->request($tool->method, rtrim($service->server, '/').$tool->path, $options);
+            $tool = $entry->operation;
+            $path = $tool->mapping?->path($tool->path, $arguments) ?? $tool->path;
+            $options += $this->parameters($tool, $arguments);
+            $response = $this->client->request($tool->method, rtrim($service->server, '/').$path, $options);
             if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
                 $response->cancel();
                 throw new ToolFailure('upstream_rejected', 502);
@@ -48,6 +46,23 @@ final readonly class HttpExecutor
         } catch (ExceptionInterface|\JsonException) {
             throw new ToolFailure('upstream_failure', 502);
         }
+    }
+
+    /** Declared HTTP tools pass through the full input. Imported operations map each location separately. */
+    private function parameters(Operation $tool, \stdClass $arguments): array
+    {
+        if (null === $tool->mapping) {
+            return 'GET' === $tool->method ? ['query' => (array) $arguments] : ['json' => $arguments];
+        }
+
+        $options = ['query' => $tool->mapping->query($arguments)];
+        if ($tool->mapping->hasBody && property_exists($arguments, 'body')) {
+            // The HttpClient json option treats a null value as an omitted request body.
+            $options['body'] = json_encode($arguments->body, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+            $options['headers']['Content-Type'] = 'application/json';
+        }
+
+        return $options;
     }
 
     /** Bound decompressed bytes even when no content length is available. */

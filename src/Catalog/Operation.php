@@ -18,6 +18,7 @@ final readonly class Operation
         public string $upstreamName,
         public ?string $method = null,
         public ?string $path = null,
+        public ?HttpMapping $mapping = null,
     ) {
     }
 }

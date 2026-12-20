@@ -8,7 +8,7 @@ use App\Access\Decision;
 use App\Catalog\Catalog;
 use App\Catalog\Entry;
 use App\Discovery\McpUpstream;
-use Opis\JsonSchema\Validator;
+use Opis\JsonSchema\CompliantValidator;
 
 /** The shared execution boundary for gateway operations and qualified calls. */
 final readonly class Gateway
@@ -32,7 +32,7 @@ final readonly class Gateway
             $result = match ($name) {
                 'list' => $catalog->page($args),
                 'help' => $this->help($catalog, $args),
-                'call' => $attempt->service->discovery
+                'call' => null === $attempt->operation->method
                     ? $this->mcp->execute($attempt, $args['arguments'])
                     : $this->http->execute($attempt, $args['arguments']),
                 'status', 'user' => $this->profile($catalog, 'user' === $name),
@@ -64,7 +64,7 @@ final readonly class Gateway
     private function validate(\stdClass $input, array $schema): void
     {
         $contract = json_decode(json_encode($schema, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
-        if (!(new Validator())->validate($input, $contract)->isValid()) {
+        if (!(new CompliantValidator())->validate($input, $contract)->isValid()) {
             throw new ToolFailure('invalid_arguments');
         }
     }

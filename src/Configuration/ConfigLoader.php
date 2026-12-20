@@ -68,11 +68,12 @@ final readonly class ConfigLoader
             throw new InvalidConfiguration("Invalid server for $node->id.");
         }
         $token = isset($node->auth) ? $this->environment($node->auth->credentials) : null;
-        $discovery = 'mcp' === $node->type ? DiscoveryOptions::fromConfig($node) : null;
+        $discovery = 'http' === $node->type ? null : DiscoveryOptions::fromConfig($node);
 
         return new Connection(
             $node->id, $node->name, $node->prefix, $node->server, Policy::fromConfig($node),
             $discovery ? [] : $this->httpTools($node), $token, $discovery,
+            'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null,
         );
     }
 
@@ -86,9 +87,6 @@ final readonly class ConfigLoader
                 throw new InvalidConfiguration("Duplicate tool $name.");
             }
             $schema = $tool->inputSchema ?? (object) ['type' => 'object', 'additionalProperties' => false];
-            if (array_diff($schema->required ?? [], array_keys((array) ($schema->properties ?? [])))) {
-                throw new InvalidConfiguration("Undeclared required property for $name.");
-            }
             $tools[$name] = new Operation(
                 $name, $tool->description, (array) $schema, Policy::fromConfig($tool),
                 $tool->name, $tool->method, $tool->path,

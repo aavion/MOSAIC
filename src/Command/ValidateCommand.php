@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Catalog\Connection;
 use App\Configuration\ConfigLoader;
 use App\Configuration\InvalidConfiguration;
+use App\Discovery\OpenApi\Importer;
+use App\Gateway\ToolFailure;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -14,11 +17,20 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 #[AsCommand(name: 'mosaic:validate', description: 'Validate the gateway configuration and environment references.')]
 final readonly class ValidateCommand
 {
+    public function __construct(private ConfigLoader $loader, private Importer $importer)
+    {
+    }
+
     /** Return a nonzero exit code for invalid deployments. */
-    public function __invoke(ConfigLoader $loader, SymfonyStyle $io): int
+    public function __invoke(SymfonyStyle $io): int
     {
         try {
-            $config = $loader->load();
+            $config = $this->loader->load();
+            foreach ($config->connections as $service) {
+                if (null !== $service->openApi?->contents) {
+                    $this->checkSpecification($service, $io);
+                }
+            }
         } catch (InvalidConfiguration $error) {
             $io->error($error->getMessage());
 
@@ -27,5 +39,26 @@ final readonly class ValidateCommand
         $io->success(sprintf('Valid configuration (%d connections).', count($config->connections)));
 
         return Command::SUCCESS;
+    }
+
+    /** Report skipped operations without printing untrusted input or disclosing credentials. */
+    private function checkSpecification(Connection $service, SymfonyStyle $io): void
+    {
+        try {
+            $tools = $this->importer->parse($service->openApi->contents, $service->bearer);
+            $skipped = 0;
+            foreach ($tools as $tool) {
+                if ($service->discovery->select($tool['name']) && isset($tool['error'])) {
+                    ++$skipped;
+                }
+            }
+        } catch (ToolFailure $error) {
+            throw new InvalidConfiguration($service->openApi->location.': '.$error->getMessage());
+        }
+
+        if ($skipped) {
+            $noun = 1 === $skipped ? 'operation' : 'operations';
+            $io->warning("$service->id skipped $skipped $noun. Run mosaic:discover with --report.");
+        }
     }
 }
