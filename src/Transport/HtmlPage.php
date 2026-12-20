@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Transport;
 
+use App\Version;
+
 /** Render the bundled browser views inside the shared MOSAIC layout. */
 enum HtmlPage: string
 {
@@ -28,6 +30,9 @@ enum HtmlPage: string
             $values['{{login}}'] = $ldap ? file_get_contents($directory.'ldap.html') : '';
         }
 
-        return str_replace('{{content}}', strtr($content, $values), $layout);
+        return strtr($layout, [
+            '{{content}}' => strtr($content, $values),
+            '{{version}}' => htmlspecialchars(Version::current(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        ]);
     }
 }

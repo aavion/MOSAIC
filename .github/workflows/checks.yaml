@@ -18,10 +18,11 @@ jobs:
           extensions: ldap, sodium
           coverage: none
           tools: composer:v2
-      - run: composer validate --strict
+      - run: composer validate --strict --no-check-version
       - run: composer install --no-interaction --prefer-dist
       - run: composer check-platform-reqs
       - run: php bin/console lint:yaml config/
       - run: php bin/console lint:container
       - run: php bin/console mosaic:validate
+      - run: php bin/console mosaic:doctor
       - run: php bin/phpunit

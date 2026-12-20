@@ -6,6 +6,7 @@ namespace App\Gateway;
 
 use App\Access\Decision;
 use App\Catalog\Catalog;
+use App\Version;
 
 /** Present the same authorized operations to OpenAPI clients and service help. */
 final class OpenApi
@@ -32,7 +33,7 @@ final class OpenApi
 
         return [
             'openapi' => '3.0.3',
-            'info' => ['title' => 'MOSAIC', 'version' => '0.1'],
+            'info' => ['title' => 'MOSAIC', 'version' => Version::current()],
             'security' => [['bearer' => []]],
             'components' => ['securitySchemes' => ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]],
             'paths' => (object) $paths,

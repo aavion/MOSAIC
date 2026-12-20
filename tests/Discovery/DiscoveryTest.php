@@ -18,6 +18,7 @@ use App\Discovery\McpUpstream;
 use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Gateway\ToolFailure;
 use App\Tests\Fixtures\Upstreams;
+use App\Version;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -60,6 +61,7 @@ final class DiscoveryTest extends TestCase
         self::assertSame('git', $catalog->page([])['items'][0]['id']);
         self::assertSame(0, $this->fixtures->requests);
         self::assertSame(2, $catalog->page(['service' => 'git'])['total']);
+        self::assertSame(Version::current(), $this->fixtures->clientVersion);
         $entry = $catalog->lookup('gh_create_issue');
         self::assertSame('create_issue', $entry->operation->upstreamName);
         self::assertSame(Decision::Permit, $entry->access);

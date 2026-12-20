@@ -121,3 +121,46 @@ format before enabling it for users.
 
 No real IdP, external service, ChatGPT or Aster account
 was connected. The CI matrix still needs to run on GitHub.
+
+## Release rehearsal
+
+A local production copy of `3352aab` ran on PHP 8.6.1 with debug disabled
+and CLI OPcache enabled. A loopback HTTPS fixture served 1,001 typed
+MCP operations in two pages of 500 and 501. Each transport used five
+new callers. Each caller made a cold request and a warm repeat with
+personal caching. The table shows median client time, highest PHP heap
+usage per gateway request and upstream HTTP requests per lookup.
+
+| Request | Median | Peak heap | Upstream requests |
+| --- | ---: | ---: | ---: |
+| MCP `list` with limit 3, cold | 197.22 ms | 5.63 MiB | 4 |
+| MCP `list` with limit 3, warm | 10.26 ms | 3.28 MiB | 0 |
+| OpenAPI document, cold | 198.02 ms | 7.47 MiB | 4 |
+| OpenAPI document, warm | 11.17 ms | 6.53 MiB | 0 |
+
+Cold requests initialize the upstream, send the initialization notification
+and retrieve both pages. The PHP MCP SDK discovered five gateway tools
+without upstream traffic. The independent OpenAPI reader validated 1,006
+operations outside the timed request. Both clients selected the same tool,
+made one upstream call each and returned matching results. These numbers
+describe the local fixture. No tuning or production latency target follows
+from this run.
+
+Two clean installations used production dependencies and synthetic
+credentials. The test stopped and restarted the web process, restored
+the vault into a second installation and recovered the original value.
+A wrong key failed verification. Publishing one changed YAML file put
+a service on hold and denied its direct call with HTTP 403. An unrelated
+catalog snapshot kept its inode, modification time and contents. An invalid
+candidate left the active configuration intact. Restoring the previous
+root YAML restored access. The test applied the file operations locally
+without a live Semaphore deployment.
+
+The Composer license matches the MIT license at the repository root.
+The security policy covers the development series and private reporting.
+The public issue tracker, security advisory page and contact page returned
+HTTP 200. No report was submitted.
+
+A future opt-in update check could look up the exact project version as
+a release tag in the documentation site's Flex object. Keep the public
+readiness page independent of that service.

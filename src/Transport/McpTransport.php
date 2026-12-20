@@ -7,6 +7,7 @@ namespace App\Transport;
 use App\Catalog\Catalog;
 use App\Gateway\Definitions;
 use App\Gateway\Gateway;
+use App\Version;
 use Mcp\Server\Capability\Discovery\SchemaValidator;
 use Mcp\Server\Server;
 use Mcp\Server\Transport\Http\Middleware\DnsRebindingProtectionMiddleware;
@@ -32,7 +33,7 @@ final readonly class McpTransport
     {
         // Schema defaults are documentation. Only explicit inputs may enter workflows.
         $builder = Server::builder()
-            ->setServerInfo('MOSAIC', '0.1')
+            ->setServerInfo('MOSAIC', Version::current())
             ->setSchemaValidator(new SchemaValidator(new CompliantValidator()));
         foreach (Definitions::all($catalog) as $tool) {
             $builder->add($tool, new McpHandler($this->gateway, $catalog, $tool->name));

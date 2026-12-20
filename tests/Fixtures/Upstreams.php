@@ -13,6 +13,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class Upstreams
 {
     public int $requests = 0;
+    public ?string $clientVersion = null;
     public bool $largeCatalog = false;
     public bool $failSecondPage = false;
     public ?\Closure $onRequest = null;
@@ -54,6 +55,9 @@ final class Upstreams
     /** Send two pages so a client cannot assume a complete first page. */
     private function mcp(array $request): MockResponse
     {
+        if ('initialize' === $request['method']) {
+            $this->clientVersion = $request['params']['clientInfo']['version'];
+        }
         if ('notifications/initialized' === $request['method']) {
             return new MockResponse('', ['http_code' => 202]);
         }

@@ -4,7 +4,7 @@
 
 One gateway for many services. Five tools by default.
 
-[Configuration](docs/configuration.md) · [Authentication](docs/authentication.md) · [Workflows](docs/workflows.md) · [Assistant](docs/assistant.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
+[Configuration](docs/configuration.md) · [Authentication](docs/authentication.md) · [Workflows](docs/workflows.md) · [Assistant](docs/assistant.md) · [Operations](docs/operations.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
 > Development preview. Connect MCP servers, import OpenAPI 3.0 and 3.1
@@ -16,8 +16,8 @@ One gateway for many services. Five tools by default.
 ## Find a tool without loading the entire catalog
 
 MOSAIC keeps MCP discovery small. Adding an upstream with a thousand operations
-still gives the client five tools. The assistant looks up only the contracts
-it needs. You can also publish selected workflows as named MCP tools.
+still gives the client five tools. Clients can fetch individual contracts through `help`. You
+can also publish selected workflows as named MCP tools.
 
 | Tool | What the client can do |
 | --- | --- |
@@ -76,9 +76,14 @@ OpenSSL and Sodium extensions in both the CLI and web server PHP runtimes.
 ```sh
 composer install
 php bin/console mosaic:validate
+php bin/console mosaic:doctor
 php bin/phpunit
 symfony serve -d
 ```
+
+The [operations guide](docs/operations.md) covers installation, backup and
+recovery. The footer, MCP and OpenAPI use the same
+[project version](docs/operations.md#project-version).
 
 Open the URL printed by the CLI for the public status page. Use `/healthz`
 and `/readyz` for monitoring. Follow the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures;
 
+use App\Version;
 use PHPUnit\Framework\Assert;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 
@@ -20,6 +21,7 @@ final class BrowserPage
         Assert::assertCount(1, $page->filterXPath('//img[@src="/assets/mark.png"]'));
         Assert::assertCount(1, $page->filterXPath('//header[normalize-space(.)="MOSAIC"]//img[@src="/assets/mark.png"]'));
         Assert::assertCount(1, $page->filterXPath('//img[@src="/assets/landscape.webp"]'));
+        Assert::assertSame(['MOSAIC v'.Version::current()], $page->filterXPath('//footer/pre')->extract(['_text']));
         Assert::assertStringContainsString("img-src 'self'", $client->getResponse()->headers->get('Content-Security-Policy'));
     }
 }

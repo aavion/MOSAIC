@@ -1,4 +1,4 @@
-# Run the development preview
+# Configure MOSAIC
 
 MOSAIC reads `config/mosaic.yaml` on each request. By default the registry is
 empty. The status page at `/`, its assets and the health probes are public.
@@ -6,6 +6,7 @@ MCP, the OpenAPI document and tool endpoints require a local bearer key or
 an OAuth access token. The [authentication guide](authentication.md)
 covers external sign-in, client registration and personal credentials.
 Use HTTPS and keep the Symfony development server on loopback.
+See [operations](operations.md) for deployment checks and recovery.
 
 ## Create a local profile
 
@@ -43,6 +44,7 @@ both the CLI and the web server.
 
 ```sh
 php bin/console mosaic:validate
+php bin/console mosaic:doctor
 base=https://127.0.0.1:8000
 curl --fail "$base/readyz"
 curl --fail -H "Authorization: Bearer $key" "$base/openapi.json"

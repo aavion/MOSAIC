@@ -1,42 +1,36 @@
 # Security Policy
 
 > [!NOTE]
-> Only valid support requests and security reports will be answered, usually within 48 hours.  
+> Only valid support requests and security reports will be answered, usually within 48 hours.
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| < 1.0.0 | :x:                |
+MOSAIC is in development. Versions below 1.0.0, including `0.1.N-dev`,
+have no maintained release branch. Please report suspected vulnerabilities
+in the current development build privately.
 
-## Obtaining Support
+## Reporting a vulnerability
 
-If you are looking for help, want to suggest changes or improvements, or found a bug that might be worth looking into, feel free to contact me.  
-Open an issue via GitHub using the suggested template: https://github.com/aavion/mosaic/issues  
-via private contact form: https://www.aavion.media/contact  
-or via E-Mail: support@aavion.media  
+Keep security and privacy reports private. Choose **Report a vulnerability**
+on the [GitHub security page](https://github.com/aavion/MOSAIC/security/advisories)
+when available. You can also use the
+[private contact form](https://www.aavion.media/contact) or
+[report@aavion.media](mailto:report@aavion.media).
 
-For any request please include (as far as applicable):
-- Information on how to get back to you (if no direct answer is possible)
-- The exact version or commit-hash tested
-- A brief proof-of-concept and/or steps to reproduce
-- Environment-details such as operating system (client/server), browser (name, version), web server (Apache, NGINX, ...), PHP-version, ...
-- Any relevant log files and/or screenshots you may be able to obtain (may be redacted)
-- Suggested fix or mitigation (if any)
+## Obtaining support
 
-## Reporting a Vulnerability
+Use [GitHub issues](https://github.com/aavion/MOSAIC/issues) for public
+questions, bug reports and suggestions. For private support use the
+[contact form](https://www.aavion.media/contact) or
+[support@aavion.media](mailto:support@aavion.media).
 
-> [!IMPORTANT]
-> Please do not disclose critical security or privacy concerning vulnerabilities publicly!
+## What to include
 
-Submit an advisory via GitHub Security: https://github.com/aavion/mosaic/security/advisories  
-via private contact form: https://www.aavion.media/contact  
-or via E-Mail: report@aavion.media  
+- A way to contact you if the reporting channel has no reply feature
+- The version shown in the page footer
+- Steps to reproduce the issue and the expected and observed behavior
+- Relevant client, browser, PHP, web server and operating system versions
+- Any suggested fix or mitigation
 
-For any report or advisory please include:
-- Information on how to get back to you (if no direct answer is possible)
-- The exact version or commit-hash tested
-- A brief proof-of-concept and/or steps to reproduce
-- Environment-details such as operating system (client/server), browser (name, version), web server (Apache, NGINX, ...), PHP-version, ...
-- Any relevant log files and/or screenshots you may be able to obtain (may be redacted)
-- Suggested fix or mitigation (if any)
+Remove credentials and personal information from examples, logs and
+screenshots before sharing them.

@@ -119,17 +119,23 @@ between model advice and gateway access decisions.
 
 ## 8. Prepare the first release
 
-- [ ] Add `mosaic:doctor` and document installation, file permissions, backup,
+- [x] Add `mosaic:doctor` and document installation, file permissions, backup,
   key recovery, configuration validation and atomic deployment with Semaphore.
-- [ ] Run end-to-end checks with an MCP client and an OpenAPI client. Measure
+- [x] Run end-to-end checks with an MCP client and an OpenAPI client. Measure
   cold and warm discovery with at least 1,000 tools. Record latency, memory
   and upstream request counts before tuning.
-- [ ] Review security reporting links, license metadata, supported versions
+- [x] Review security reporting links, license metadata, supported versions
   and migration notes. Replace preview instructions with tested examples.
 
 **Exit check** A fresh single-server installation works without a database,
 worker or cron job. Restart it, restore a backup and change one YAML file.
 Verify credential recovery, cache isolation and updated permissions.
+
+**Local verification** Two isolated production installations passed the
+[recovery procedure](operations.md#back-up-and-restore). The
+[review notes](review.md#release-rehearsal) record discovery measurements
+and test boundaries. Live provider and Semaphore checks remain separate.
+The development series is still pending review.
 
 ## Optional extensions after the first release
 

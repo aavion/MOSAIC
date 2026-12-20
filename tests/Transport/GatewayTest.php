@@ -6,6 +6,7 @@ namespace App\Tests\Transport;
 
 use App\Configuration\ConfigLoader;
 use App\Configuration\YamlFiles;
+use App\Version;
 use cebe\openapi\Reader;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -52,6 +53,7 @@ final class GatewayTest extends WebTestCase
             'clientInfo' => ['name' => 'test', 'version' => '1'],
         ]);
         self::assertSame('MOSAIC', $init['result']['serverInfo']['name']);
+        self::assertSame(Version::current(), $init['result']['serverInfo']['version']);
         $this->client->jsonRequest('POST', '/mcp', ['jsonrpc' => '2.0', 'method' => 'notifications/initialized']);
         self::assertResponseStatusCodeSame(202);
         $tools = $this->rpc('tools/list')['result']['tools'];
@@ -84,7 +86,9 @@ final class GatewayTest extends WebTestCase
         $this->client->request('GET', '/openapi.json');
         self::assertResponseIsSuccessful();
         $body = $this->client->getResponse()->getContent();
-        self::assertTrue(Reader::readFromJson($body)->validate());
+        $document = Reader::readFromJson($body);
+        self::assertTrue($document->validate());
+        self::assertSame(Version::current(), $document->info->version);
         self::assertStringContainsString('no-store', $this->client->getResponse()->headers->get('Cache-Control'));
         foreach (['fixture-token', 'wt_forbidden', 'wt_secret', '/api/tools/wt_pending'] as $private) {
             self::assertStringNotContainsString($private, $body);

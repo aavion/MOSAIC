@@ -8,6 +8,7 @@ use App\Catalog\Connection;
 use App\Catalog\Entry;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
+use App\Version;
 use Mcp\Client\Client;
 use Mcp\Client\Exception\AuthorizationException;
 use Mcp\Client\Transport\HttpTransport;
@@ -70,7 +71,7 @@ final readonly class McpUpstream
     /** Use handshake-era Streamable HTTP for upstream interoperability. */
     private function connected(Connection $service, callable $action, ?Deadline $deadline): array
     {
-        $client = Client::builder()->setClientInfo('MOSAIC', '0.1')
+        $client = Client::builder()->setClientInfo('MOSAIC', Version::current())
             ->setProtocolVersion(ProtocolVersion::V2025_11_25)
             ->setMaxRetries(0)->setInitTimeout(5)->setRequestTimeout(10)->build();
         $transport = new HttpTransport(

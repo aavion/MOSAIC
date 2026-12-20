@@ -225,7 +225,9 @@ chat, URLs, logs, traces and tool responses. Support replacement and deletion.
 The public status page at `/` shows the same local readiness check as
 `/readyz` and the time of the check. It requires no sign-in and exposes no
 service, configuration or identity details. Other browser pages are reserved
-for authentication, consent and credential entry.
+for authentication, consent and credential entry. Every browser page
+shows the project name and version in its footer. MCP and OpenAPI use the
+same version from `composer.json`.
 
 ## Workflows and assistant
 
@@ -273,6 +275,10 @@ Use Symfony logging for sanitized audit events with request ID, pseudonymous
 principal ID, operation, outcome and duration. Keep last use and recent activity
 in a bounded per-user cache. Expose minimal liveness at `/healthz` and local
 readiness at `/readyz`. An unavailable upstream only degrades that service.
+
+Use `mosaic:doctor` to check configuration, cache writes, lock exclusion
+and optional vault storage under the application account. See the
+[operations guide](operations.md) for deployment and recovery steps.
 
 A future database backend may replace local persistence. Multiple instances
 also require shared cache, locks, key material and consistent configuration.
