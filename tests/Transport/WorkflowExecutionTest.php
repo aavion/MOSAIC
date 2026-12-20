@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Transport;
+
+use App\Configuration\ConfigLoader;
+use App\Configuration\YamlFiles;
+use cebe\openapi\Reader;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\JsonMockResponse;
+
+/** Execute the documented nested workflow against two independent, synthetic services. */
+final class WorkflowExecutionTest extends WebTestCase
+{
+    private KernelBrowser $client;
+    private MockHttpClient $upstream;
+    private string $root;
+    private int $writes = 0;
+    private int $writeStatus = 201;
+    private mixed $count = 7;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $files = new Filesystem();
+        $files->copy(__DIR__.'/../../docs/examples/workflows.yaml', $this->root.'/gateway.yaml');
+        $files->copy(__DIR__.'/../../docs/examples/issues.yaml', $this->root.'/mosaic/issues.yaml');
+        $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
+        $this->client = self::createClient([], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40),
+            'REMOTE_ADDR' => '192.0.2.'.random_int(1, 254),
+        ]);
+        $this->client->disableReboot();
+        $loader = new ConfigLoader(new YamlFiles($this->root, new ArrayAdapter()), 'gateway.yaml');
+        self::getContainer()->set(ConfigLoader::class, $loader);
+        $this->upstream = new MockHttpClient($this->respond(...));
+        self::getContainer()->set('mosaic.upstream_client', $this->upstream);
+    }
+
+    protected function tearDown(): void
+    {
+        unset($_SERVER['MOSAIC_ALEX_HASH']);
+        (new Filesystem())->remove($this->root);
+        parent::tearDown();
+    }
+
+    /** Clients need to distinguish failed dependencies from ordinary argument errors. */
+    public function testWorkflowDocument(): void
+    {
+        $this->client->request('GET', '/openapi.json');
+        self::assertResponseIsSuccessful();
+        $body = $this->client->getResponse()->getContent();
+        self::assertTrue(Reader::readFromJson($body)->validate());
+        $paths = json_decode($body, true, flags: JSON_THROW_ON_ERROR)['paths'];
+        foreach (['/api/tools/pub_report', '/api/tools/rpt_summary', '/api/call'] as $path) {
+            self::assertArrayHasKey(424, $paths[$path]['post']['responses']);
+        }
+        self::assertArrayNotHasKey(424, $paths['/api/tools/dir_lookup']['post']['responses']);
+        self::assertStringNotContainsString('dir_archive', $body);
+        self::assertSame(0, $this->upstream->getRequestsCount());
+    }
+
+    /** Omitted or false flags skip the write. Only the declared output leaves the workflow. */
+    public function testReadOnlyReport(): void
+    {
+        foreach ([[], ['archive' => false]] as $options) {
+            $data = $this->report($options, 200);
+            self::assertSame([
+                'result' => ['project' => 'mosaic', 'open' => 7],
+                'completed' => ['report'],
+                'skipped' => ['save'],
+            ], $data);
+        }
+        self::assertSame(4, $this->upstream->getRequestsCount());
+        self::assertSame(0, $this->writes);
+    }
+
+    /** A root permission never authorizes a restricted step. Apply new group rules on the next request. */
+    public function testSecondStepDeniedThenGranted(): void
+    {
+        $error = $this->report(['archive' => true], 424);
+        self::assertSame([
+            'error' => 'workflow_failed',
+            'cause' => 'unknown_tool',
+            'failed_step' => 'save',
+            'completed' => ['report'],
+            'skipped' => [],
+            'retryable' => false,
+        ], $error);
+        self::assertSame(2, $this->upstream->getRequestsCount());
+        self::assertSame(0, $this->writes);
+        $this->grantWrites();
+        $data = $this->report(['archive' => true], 200);
+        self::assertSame(['report', 'save'], $data['completed']);
+        self::assertSame(['project' => 'mosaic', 'open' => 7], $data['result']);
+        self::assertSame(1, $this->writes);
+    }
+
+    /** Invalid data from a previous service cannot be coerced into a valid argument. */
+    public function testMappedInputValidation(): void
+    {
+        $this->grantWrites();
+        $this->count = '7';
+        $error = $this->report(['archive' => true], 424);
+        self::assertSame('invalid_arguments', $error['cause']);
+        self::assertSame('save', $error['failed_step']);
+        self::assertSame(0, $this->writes);
+    }
+
+    /** A failed mutation is never replayed. Both transports report progress without earlier results. */
+    public function testFailedWrite(): void
+    {
+        $this->grantWrites();
+        $this->writeStatus = 503;
+        $failure = $this->report(['archive' => true], 424);
+        self::assertFalse($this->client->getResponse()->headers->has('Retry-After'));
+        self::assertSame('upstream_rejected', $failure['cause']);
+        self::assertSame(['report'], $failure['completed']);
+        self::assertFalse($failure['retryable']);
+        self::assertSame(1, $this->writes);
+
+        $this->client->jsonRequest('POST', '/mcp', [
+            'jsonrpc' => '2.0', 'method' => 'tools/call', 'id' => 1,
+            'params' => ['name' => 'pub_report', 'arguments' => ['name' => 'Project', 'archive' => true]],
+        ]);
+        self::assertResponseIsSuccessful();
+        $result = json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['result'];
+        self::assertTrue($result['isError']);
+        self::assertSame($failure, $result['structuredContent']);
+        self::assertSame($failure, json_decode($result['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(2, $this->writes);
+    }
+
+    /** A nested failure keeps each scope's completed IDs, without leaking a private service name. */
+    public function testNestedFailure(): void
+    {
+        $this->edit('      - name: list_issues', "      - name: list_issues\n        state: hold");
+        $error = $this->report(['archive' => true], 424);
+        self::assertSame('report', $error['failed_step']);
+        self::assertSame([], $error['completed']);
+        self::assertSame('tool_on_hold', $error['nested']['cause']);
+        self::assertSame('issues', $error['nested']['failed_step']);
+        self::assertSame(['project'], $error['nested']['completed']);
+        self::assertSame(1, $this->upstream->getRequestsCount());
+    }
+
+    /** Grant the extra group to the fixture caller only. */
+    private function grantWrites(): void
+    {
+        $this->edit('groups: [developers]', 'groups: [developers, writers]');
+    }
+
+    /** Simulate a deployment during normal request handling. */
+    private function edit(string $from, string $to): void
+    {
+        $file = $this->root.'/gateway.yaml';
+        file_put_contents($file, str_replace($from, $to, file_get_contents($file)));
+    }
+
+    /** Read the direct HTTP result and check that private data stayed out. */
+    private function report(array $options, int $status): array
+    {
+        $this->client->jsonRequest('POST', '/api/tools/pub_report', ['name' => 'Project'] + $options);
+        self::assertResponseStatusCodeSame($status);
+        $body = $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('confidential', $body);
+        self::assertStringNotContainsString('dir_archive', $body);
+
+        return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** Check mapped requests and count each mutation attempt, including failures. */
+    private function respond(string $method, string $url, array $options): JsonMockResponse
+    {
+        self::assertStringNotContainsString('Authorization:', implode(' ', $options['headers']));
+        if ('GET' === $method) {
+            return match ($url) {
+                'https://directory.example.org/projects?name=Project' => new JsonMockResponse(['key' => 'mosaic', 'note' => 'confidential']),
+                'https://tracker.example.org/v1/projects/mosaic/issues?state=open' => new JsonMockResponse(['total' => $this->count]),
+            };
+        }
+        ++$this->writes;
+        self::assertSame('POST', $method);
+        self::assertSame('https://directory.example.org/reports', $url);
+        self::assertSame(['project' => 'mosaic', 'open' => 7], json_decode($options['body'], true));
+
+        return new JsonMockResponse(['message' => 'confidential'], ['http_code' => $this->writeStatus]);
+    }
+}

@@ -8,7 +8,7 @@ It needs writable local storage, with no database, worker, cron job or admin con
 
 ## Client contract
 
-MOSAIC exposes Streamable HTTP at `/mcp`. MCP discovery returns five stable tools.
+MOSAIC exposes Streamable HTTP at `/mcp`. MCP discovery returns five stable tools by default.
 The upstream catalog can grow without increasing the number of registered tools.
 
 | Tool | Inputs and result |
@@ -212,7 +212,10 @@ Support bearer, token, basic login, custom header and anonymous connections.
 If personal credentials are needed, `user` starts a short-lived, single-use
 HTTPS form bound to the authenticated owner and service. Keep secrets out of
 chat, URLs, logs, traces and tool responses. Support replacement and deletion.
-The only browser pages are for authentication, consent and credential entry.
+The public status page at `/` shows the same local readiness check as
+`/readyz` and the time of the check. It requires no sign-in and exposes no
+service, configuration or identity details. Other browser pages are reserved
+for authentication, consent and credential entry.
 
 ## Workflows and assistant
 
@@ -221,7 +224,16 @@ ordered steps with unique IDs, qualified tool names, typed input references
 such as `{input.username}` and prior results such as `{account.result.id}`.
 Allow bounded conditions without arbitrary code. Reject cycles and limit depth,
 steps, duration and response size. Stop on failure by default and report completed
-steps without implying rollback. Check permissions before each side effect.
+step IDs without implying rollback. Check permissions before each side effect.
+
+Use `type: virtual` for workflows behind `call`. Publish explicitly declared
+top-level `tools` to permitted callers through MCP discovery. Group them by
+prefix in synthetic services. Keep step arguments and execution mappings
+private. Use a whole-value reference for typed substitution and a strict
+equality condition for each optional step. Nested calls share a deadline,
+step count and intermediate result budget. A failure returns a progress
+report with automatic retries disabled. The [workflow guide](workflows.md)
+defines the syntax, response shapes and limits.
 
 `ask` calls one configured model endpoint, for example through LiteLLM or
 OpenWebUI. Include the question, approved group claims, optional text or

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Catalog;
 
+use App\Access\Decision;
 use App\Access\Principal;
 use App\Configuration\GatewayConfig;
 use App\Discovery\Discovery;
+use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 
 /** Build a caller's view lazily. Listing services never contacts an upstream. */
@@ -38,6 +40,21 @@ final class Catalog
         $this->instructions = $config->help;
     }
 
+    /** @return iterable<Entry> Explicit root tools, without probing upstream catalogs. */
+    public function published(): iterable
+    {
+        foreach ($this->config->connections as $service) {
+            if (!$service->published) {
+                continue;
+            }
+            foreach ($this->load($service) as $entry) {
+                if (Decision::Permit === $entry->access) {
+                    yield $entry;
+                }
+            }
+        }
+    }
+
     /** Retrieve only a connection that is already visible to this caller. */
     public function service(string $id): Connection
     {
@@ -49,7 +66,7 @@ final class Catalog
     }
 
     /** Provide the same answer for a missing tool and one that cannot be disclosed. */
-    public function lookup(string $name): Entry
+    public function lookup(string $name, ?Deadline $deadline = null): Entry
     {
         [$prefix, $remoteName] = array_pad(explode('_', $name, 2), 2, '');
         foreach ($this->services as $service) {
@@ -61,7 +78,7 @@ final class Catalog
                         throw new ToolFailure('unknown_tool', 404);
                     }
                 }
-                $tools = $this->load($target);
+                $tools = $this->load($target, $deadline);
 
                 return $tools[$name] ?? throw new ToolFailure('unknown_tool', 404);
             }
@@ -123,12 +140,12 @@ final class Catalog
     }
 
     /** Never cache permission decisions across requests. */
-    private function load(Connection $service): array
+    private function load(Connection $service, ?Deadline $deadline = null): array
     {
         if (isset($this->loaded[$service->id])) {
             return $this->loaded[$service->id];
         }
-        $tools = $service->discovery ? $this->discovery->operations($service, $this->caller) : $service->tools;
+        $tools = $service->discovery ? $this->discovery->operations($service, $this->caller, deadline: $deadline) : $service->tools;
         $entries = [];
         foreach ($tools as $tool) {
             $access = $service->policy->decide($this->caller, $this->config->default, $tool->policy);

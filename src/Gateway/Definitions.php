@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Gateway;
 
+use App\Catalog\Catalog;
 use Mcp\Schema\Tool;
 
 /** One set of gateway input contracts for MCP discovery and OpenAPI. */
@@ -31,6 +32,18 @@ final class Definitions
             ], ['tool', 'arguments']),
             'user' => self::tool('user', 'View your local profile and recent gateway activity.'),
         ];
+    }
+
+    /** @return list<Tool> Root workflows visible in SDK discovery and default help for this caller. */
+    public static function published(Catalog $catalog): array
+    {
+        $tools = [];
+        foreach ($catalog->published() as $entry) {
+            $operation = $entry->operation;
+            $tools[] = new Tool($operation->name, null, $operation->schema, $operation->description, null);
+        }
+
+        return $tools;
     }
 
     /** Reject extra fields even for operations without inputs. */

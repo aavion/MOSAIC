@@ -68,8 +68,10 @@ revoked credential. Verify zero interval and service isolation.
 - [x] Generate authenticated `/openapi.json` and HTTP operations from the same
   registry as MCP. Validate the output using an independent parser. This
   part was delivered with service help in phase 3.
-- [ ] Add virtual connections, root publication, typed step mappings, conditions,
+- [x] Add virtual connections, root publication, typed step mappings, conditions,
   limits and explicit partial failure results.
+- [x] Add the public introduction and readiness page at `/`. Keep its
+  response free of internal data during configuration failures.
 
 **Exit check** Compare both transports for two principals. A held tool is
 documented but cannot run. A saved URL fails after revocation. Test cycles,

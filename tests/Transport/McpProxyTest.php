@@ -13,12 +13,44 @@ use App\Tests\Fixtures\Upstreams;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 /** A large upstream catalog must stay behind the same small MCP interface. */
 final class McpProxyTest extends WebTestCase
 {
+    /** A cold workflow may read an MCP text result without exposing SDK objects or additional tools. */
+    public function testWorkflowWithMcp(): void
+    {
+        $root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $files = new Filesystem();
+        $files->copy(__DIR__.'/../Fixtures/mcp.yaml', $root.'/gateway.yaml');
+        file_put_contents($root.'/gateway.yaml', <<<'YAML'
+
+            tools:
+              - prefix: pub
+                name: issues
+                description: Read issue summary.
+                steps: [{id: fetch, tool: gh_list_issues}]
+                output: '{fetch.result.0.text}'
+            YAML, FILE_APPEND);
+        $_SERVER['TEST_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
+        try {
+            $client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40)]);
+            $loader = new ConfigLoader(new YamlFiles($root, new ArrayAdapter()), 'gateway.yaml');
+            self::getContainer()->set(ConfigLoader::class, $loader);
+            self::getContainer()->set('mosaic.upstream_client', (new Upstreams(new MockClock()))->client());
+            $client->request('POST', '/api/tools/pub_issues', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+            self::assertResponseIsSuccessful();
+            $data = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(['result' => 'Done', 'completed' => ['fetch'], 'skipped' => []], $data);
+        } finally {
+            unset($_SERVER['TEST_ALEX_HASH']);
+            $files->remove($root);
+        }
+    }
+
     /** A cold search fetches the catalog once. The result is reused by both transports. */
     public function testLargeCatalog(): void
     {

@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Gateway;
+
+use App\Configuration\ConfigLoader;
+use App\Configuration\InvalidConfiguration;
+
+/** Share one local check between the public page and the readiness probe. */
+final readonly class Readiness
+{
+    public function __construct(private ConfigLoader $config)
+    {
+    }
+
+    /** Read the current configuration without contacting any upstream or exposing errors. */
+    public function isReady(): bool
+    {
+        try {
+            $this->config->load();
+        } catch (InvalidConfiguration) {
+            return false;
+        }
+
+        return true;
+    }
+}

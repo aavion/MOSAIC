@@ -7,9 +7,11 @@ namespace App\Transport;
 use App\Catalog\Catalog;
 use App\Gateway\Definitions;
 use App\Gateway\Gateway;
+use Mcp\Server\Capability\Discovery\SchemaValidator;
 use Mcp\Server\Server;
 use Mcp\Server\Transport\Http\Middleware\DnsRebindingProtectionMiddleware;
 use Mcp\Server\Transport\StreamableHttpTransport;
+use Opis\JsonSchema\CompliantValidator;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -28,9 +30,15 @@ final readonly class McpTransport
     /** Accept local development hosts and the explicitly configured deployment host. */
     public function respond(Request $request, Catalog $catalog): Response
     {
-        $builder = Server::builder()->setServerInfo('MOSAIC', '0.1');
+        // Schema defaults are documentation. Only explicit inputs may enter workflows.
+        $builder = Server::builder()
+            ->setServerInfo('MOSAIC', '0.1')
+            ->setSchemaValidator(new SchemaValidator(new CompliantValidator()));
         foreach (Definitions::all() as $tool) {
             $builder->add($tool, new McpHandler($this->gateway, $catalog, $tool->name));
+        }
+        foreach (Definitions::published($catalog) as $tool) {
+            $builder->add($tool, new McpHandler($this->gateway, $catalog, 'call', $tool->name));
         }
 
         $psr = (new PsrHttpFactory())->createRequest($request)->withoutHeader('Authorization');

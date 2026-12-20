@@ -8,6 +8,7 @@ use App\Access\Decision;
 use App\Catalog\Catalog;
 use App\Catalog\Entry;
 use App\Discovery\McpUpstream;
+use App\Workflow\Runner;
 use Opis\JsonSchema\CompliantValidator;
 
 /** The shared execution boundary for gateway operations and qualified calls. */
@@ -20,6 +21,12 @@ final readonly class Gateway
     /** @throws ToolFailure for unavailable operations or invalid arguments */
     public function run(Catalog $catalog, string $name, array $args): array
     {
+        return $this->dispatch($catalog, $name, $args, null);
+    }
+
+    /** Route nested calls through the same authorization, validation and audit boundaries. */
+    private function dispatch(Catalog $catalog, string $name, array $args, ?Runner $runner): array
+    {
         $definition = Definitions::all()[$name] ?? throw new ToolFailure('unknown_tool', 404);
         $start = hrtime(true);
         $attempt = null;
@@ -27,14 +34,12 @@ final readonly class Gateway
         try {
             $this->validate((object) $args, $definition->inputSchema);
             if ('call' === $name) {
-                $attempt = $this->authorize($catalog, $args['tool'], $args['arguments']);
+                $attempt = $this->authorize($catalog, $args['tool'], $args['arguments'], $runner?->deadline);
             }
             $result = match ($name) {
                 'list' => $catalog->page($args),
                 'help' => $this->help($catalog, $args),
-                'call' => null === $attempt->operation->method
-                    ? $this->mcp->execute($attempt, $args['arguments'])
-                    : $this->http->execute($attempt, $args['arguments']),
+                'call' => $this->execute($catalog, $attempt, $args['arguments'], $runner),
                 'status', 'user' => $this->profile($catalog, 'user' === $name),
             };
             $outcome = 'success';
@@ -48,10 +53,26 @@ final readonly class Gateway
         }
     }
 
-    /** Authorize at invocation time even when a client retained an older contract. */
-    private function authorize(Catalog $catalog, string $name, \stdClass $arguments): Entry
+    /** Allocate workflow state only for a composed call, shared by its descendants. */
+    private function execute(Catalog $catalog, Entry $entry, \stdClass $input, ?Runner $runner): array
     {
-        $entry = $catalog->lookup($name);
+        if ($workflow = $entry->operation->workflow) {
+            $runner ??= new Runner();
+
+            return $runner->run($workflow, $input, fn (string $target, \stdClass $arguments) =>
+                $this->dispatch($catalog, 'call', ['tool' => $target, 'arguments' => $arguments], $runner)
+            );
+        }
+
+        return null === $entry->operation->method
+            ? $this->mcp->execute($entry, $input, $runner?->deadline)
+            : $this->http->execute($entry, $input, $runner?->deadline);
+    }
+
+    /** Authorize at invocation time even when a client retained an older contract. */
+    private function authorize(Catalog $catalog, string $name, \stdClass $arguments, ?Deadline $deadline): Entry
+    {
+        $entry = $catalog->lookup($name, $deadline);
         if (Decision::Permit !== $entry->access) {
             throw new ToolFailure('tool_on_hold', 403);
         }
@@ -82,7 +103,10 @@ final readonly class Gateway
             return $catalog->lookup($args['tool'])->describe();
         }
 
-        return ['tools' => array_values(Definitions::all()), 'instructions' => $catalog->instructions];
+        return [
+            'tools' => [...array_values(Definitions::all()), ...Definitions::published($catalog)],
+            'instructions' => $catalog->instructions,
+        ];
     }
 
     /** Read only the current identity and local activity, without probing upstream targets. */

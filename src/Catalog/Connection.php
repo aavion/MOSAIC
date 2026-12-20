@@ -15,12 +15,13 @@ final readonly class Connection
         public string $id,
         public string $name,
         public string $prefix,
-        public string $server,
+        public ?string $server,
         public Policy $policy,
         public array $tools,
         #[\SensitiveParameter] public ?string $bearer,
         public ?DiscoveryOptions $discovery = null,
         public ?OpenApiSource $openApi = null,
+        public bool $published = false,
     ) {
     }
 

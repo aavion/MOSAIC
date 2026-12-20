@@ -15,27 +15,33 @@ use Mcp\Server\Handler\ToolHandlerInterface;
 /** Bind one SDK tool to the authenticated catalog for this request only. */
 final readonly class McpHandler implements ToolHandlerInterface
 {
-    public function __construct(private Gateway $gateway, private Catalog $catalog, private string $name)
-    {
+    public function __construct(
+        private Gateway $gateway,
+        private Catalog $catalog,
+        private string $name,
+        private ?string $published = null,
+    ) {
     }
 
     /** Provide structured content and the equivalent text for older clients. */
     public function execute(array $arguments, ClientGateway $gateway): CallToolResult
     {
+        if (null !== $this->published) {
+            $arguments = ['tool' => $this->published, 'arguments' => (object) $arguments];
+        }
         try {
             $data = $this->gateway->run($this->catalog, $this->name, $arguments);
+            $failed = false;
         } catch (ToolFailure $error) {
-            $data = ['error' => $error->getMessage()];
-            if ('discovery_in_progress' === $error->getMessage()) {
-                $data['retry_after'] = 5;
-            }
-
-            return new CallToolResult([new TextContent($error->getMessage())], true, $data);
+            $data = $error->payload();
+            $failed = true;
         }
 
-        return new CallToolResult(
-            [new TextContent(json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES))],
-            structuredContent: $data,
-        );
+        // Text-only clients need to see completed steps before deciding how to recover.
+        $text = $failed && 'workflow_failed' !== $data['error']
+            ? $data['error']
+            : json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        return new CallToolResult([new TextContent($text)], $failed, $data);
     }
 }

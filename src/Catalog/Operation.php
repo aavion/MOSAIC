@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog;
 
 use App\Access\Policy;
+use App\Workflow\Workflow;
 
 /** A named operation with a public input contract and a private execution mapping. */
 final readonly class Operation
@@ -19,6 +20,7 @@ final readonly class Operation
         public ?string $method = null,
         public ?string $path = null,
         public ?HttpMapping $mapping = null,
+        public ?Workflow $workflow = null,
     ) {
     }
 }

@@ -26,13 +26,16 @@ final readonly class ConfigLoader
     {
         $root = $this->files->read($this->file);
         $connections = $prefixes = [];
-        foreach ($root->connections as $node) {
+        foreach ($this->services($root) as $node) {
             if (isset($connections[$node->id]) || isset($prefixes[$node->prefix])) {
                 throw new InvalidConfiguration("Duplicate connection ID or prefix at $node->id.");
             }
-            $prefixes[$node->prefix] = true;
-            $connections[$node->id] = $this->connection($node);
+            $connection = $this->connection($node);
+            $connections[$node->id] = $connection;
+            $prefixes[$node->prefix] = $connection;
         }
+
+        WorkflowCompiler::checkGraph($prefixes);
 
         return new GatewayConfig(
             $this->accounts($root->users),
@@ -61,9 +64,35 @@ final readonly class ConfigLoader
         return $accounts;
     }
 
+    /** Group published tools before checking IDs and prefixes against configured connections. */
+    private function services(\stdClass $root): iterable
+    {
+        yield from $root->connections;
+        $published = [];
+        foreach ($root->tools as $tool) {
+            $published[$tool->prefix][] = $tool;
+        }
+        foreach ($published as $prefix => $tools) {
+            yield (object) [
+                'id' => 'root-'.$prefix,
+                'name' => "Published tools ($prefix)",
+                'prefix' => (string) $prefix,
+                'type' => 'virtual',
+                'published' => true,
+                'tools' => $tools,
+            ];
+        }
+    }
+
     /** Only static, operator-supplied HTTPS origins can receive credentials. */
     private function connection(\stdClass $node): Connection
     {
+        if ('virtual' === $node->type) {
+            return new Connection(
+                $node->id, $node->name, $node->prefix, null, Policy::fromConfig($node),
+                $this->declaredTools($node), null, published: $node->published ?? false,
+            );
+        }
         if (!filter_var($node->server, FILTER_VALIDATE_URL)) {
             throw new InvalidConfiguration("Invalid server for $node->id.");
         }
@@ -72,13 +101,13 @@ final readonly class ConfigLoader
 
         return new Connection(
             $node->id, $node->name, $node->prefix, $node->server, Policy::fromConfig($node),
-            $discovery ? [] : $this->httpTools($node), $token, $discovery,
+            $discovery ? [] : $this->declaredTools($node), $token, $discovery,
             'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null,
         );
     }
 
     /** @return array<string, Operation> */
-    private function httpTools(\stdClass $node): array
+    private function declaredTools(\stdClass $node): array
     {
         $tools = [];
         foreach ($node->tools as $tool) {
@@ -89,7 +118,8 @@ final readonly class ConfigLoader
             $schema = $tool->inputSchema ?? (object) ['type' => 'object', 'additionalProperties' => false];
             $tools[$name] = new Operation(
                 $name, $tool->description, (array) $schema, Policy::fromConfig($tool),
-                $tool->name, $tool->method, $tool->path,
+                $tool->name, $tool->method ?? null, $tool->path ?? null,
+                workflow: isset($tool->steps) ? WorkflowCompiler::compile($tool) : null,
             );
         }
 

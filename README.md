@@ -2,9 +2,9 @@
 
 **MCP Orchestration Server for APIs, Integrations and Connections**
 
-One gateway for many services. Five tools for your client.
+One gateway for many services. Five tools by default.
 
-[Configuration](docs/configuration.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
+[Configuration](docs/configuration.md) · [Workflows](docs/workflows.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
 > Development preview. Connect MCP servers, import OpenAPI 3.0 and 3.1
@@ -16,7 +16,7 @@ One gateway for many services. Five tools for your client.
 
 MOSAIC keeps MCP discovery small. Adding an upstream with a thousand operations
 still gives the client five tools. The assistant looks up only the contracts
-it needs.
+it needs. You can also publish selected workflows as named MCP tools.
 
 | Tool | What the client can do |
 | --- | --- |
@@ -50,6 +50,9 @@ flowchart LR
 - **Configure with files.** Use YAML directly or render it with Ansible.
   [Inspect imported operations](docs/configuration.md#import-an-openapi-service)
   and export a tool allowlist for review in Semaphore.
+- **Combine operations.** [Build a workflow](docs/workflows.md) that reads
+  from multiple services and conditionally saves a result. Each step runs
+  with the caller's permissions.
 - **Control access.** Apply group rules to services and tools. Both transports
   check the same permissions on every call.
 - **Run on one server.** Refresh catalogs on demand with Symfony Cache and
@@ -66,11 +69,12 @@ php bin/phpunit
 symfony serve -d
 ```
 
-Check `/healthz` and `/readyz` on the URL printed by the CLI. Follow the
+Open the URL printed by the CLI for the public status page. Use `/healthz`
+and `/readyz` for monitoring. Follow the
 [configuration guide](docs/configuration.md) to create a local API key, add
 a service and inspect the resulting OpenAPI document.
 
-OAuth, LDAP, personal credentials, composed tools and
-the optional `ask` assistant are planned. See the [review notes](docs/review.md)
+OAuth, LDAP, personal credentials and the optional `ask` assistant are
+planned. See the [review notes](docs/review.md)
 for current limitations. Report vulnerabilities privately as described in
 the [security policy](SECURITY.md).

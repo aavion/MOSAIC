@@ -9,6 +9,7 @@ use App\Access\Principal;
 use App\Catalog\Connection;
 use App\Catalog\Operation;
 use App\Discovery\OpenApi\OpenApiUpstream;
+use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
@@ -29,9 +30,9 @@ final readonly class Discovery
     }
 
     /** @return array<string, Operation> Reapply the current selector rules on every read. */
-    public function operations(Connection $service, Principal $caller, bool $refresh = false, bool $dryRun = false): array
+    public function operations(Connection $service, Principal $caller, bool $refresh = false, bool $dryRun = false, ?Deadline $deadline = null): array
     {
-        return $this->select($service, $this->snapshot($service, $caller, $refresh, $dryRun));
+        return $this->select($service, $this->snapshot($service, $caller, $refresh, $dryRun, $deadline));
     }
 
     /** Return diagnostics only for operations visible under the current rules. */
@@ -86,7 +87,7 @@ final readonly class Discovery
     }
 
     /** Use a bounded stale snapshot only for automatic reads under the same identity. */
-    private function snapshot(Connection $service, Principal $caller, bool $refresh, bool $dryRun): array
+    private function snapshot(Connection $service, Principal $caller, bool $refresh, bool $dryRun, ?Deadline $deadline = null): array
     {
         $key = $this->key($service, $caller);
         $previous = $this->cache->getItem($key)->get();
@@ -102,10 +103,10 @@ final readonly class Discovery
         $lock = $this->locks->createLock($key);
         try {
             if (!$lock->acquire()) {
-                throw new ToolFailure('discovery_in_progress', 503);
+                throw new ToolFailure('discovery_in_progress', 503, ['retry_after' => 5]);
             }
 
-            return $this->publish($key, $service, $previous, $refresh, $dryRun);
+            return $this->publish($key, $service, $previous, $refresh, $dryRun, $deadline);
         } catch (ToolFailure $error) {
             if (!$refresh && null !== $previous && $age < $interval + self::GRACE_SECONDS) {
                 return $previous['tools'];
@@ -119,7 +120,7 @@ final readonly class Discovery
     }
 
     /** Check again under the lock in case another request finished before acquisition. */
-    private function publish(string $key, Connection $service, ?array $previous, bool $refresh, bool $dryRun): array
+    private function publish(string $key, Connection $service, ?array $previous, bool $refresh, bool $dryRun, ?Deadline $deadline): array
     {
         $latest = $this->cache->getItem($key);
         $snapshot = $latest->get();
@@ -128,7 +129,7 @@ final readonly class Discovery
             return $snapshot['tools'];
         }
 
-        $tools = ($service->openApi ? $this->openApi : $this->remote)->discover($service);
+        $tools = ($service->openApi ? $this->openApi : $this->remote)->discover($service, $deadline);
         if (!$dryRun) {
             $interval = $service->discovery->minutes * 60;
             $latest->set([

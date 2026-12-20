@@ -6,6 +6,7 @@ namespace App\Discovery;
 
 use App\Catalog\Connection;
 use App\Catalog\Entry;
+use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 use Mcp\Client\Client;
 use Mcp\Client\Transport\HttpTransport;
@@ -24,14 +25,15 @@ final readonly class McpUpstream
     }
 
     /** Fetch all pages before allowing publication of the snapshot. */
-    public function discover(Connection $service): array
+    public function discover(Connection $service, ?Deadline $deadline = null): array
     {
-        return $this->connected($service, function (Client $client) use ($service) {
+        return $this->connected($service, function (Client $client) use ($service, $deadline) {
             $cursor = null;
             $catalog = new RemoteTools();
             $seen = [];
-            $deadline = hrtime(true) + 10_000_000_000;
+            $end = hrtime(true) + 10_000_000_000;
             do {
+                $deadline?->remaining();
                 $page = $client->listTools($cursor);
                 foreach ($page->tools as $tool) {
                     $catalog->add($tool, $service->bearer);
@@ -40,32 +42,32 @@ final readonly class McpUpstream
                 if (null === $cursor) {
                     break;
                 }
-                if (isset($seen[$cursor]) || count($seen) >= 100 || hrtime(true) > $deadline) {
+                if (isset($seen[$cursor]) || count($seen) >= 100 || hrtime(true) > $end) {
                     throw new ToolFailure('discovery_limit', 503);
                 }
                 $seen[$cursor] = true;
             } while (true);
 
             return $catalog->sorted();
-        });
+        }, $deadline);
     }
 
     /** Send the original remote name once. Never expose a raw protocol error. */
-    public function execute(Entry $entry, \stdClass $input): array
+    public function execute(Entry $entry, \stdClass $input, ?Deadline $deadline = null): array
     {
-        return $this->connected($entry->service, function (Client $client) use ($entry, $input) {
-            $response = $client->callTool($entry->operation->upstreamName, (array) $input);
+        return $this->connected($entry->service, function (Client $client) use ($entry, $input, $deadline) {
+            $response = $client->callTool($entry->operation->upstreamName, (array) $input, timeoutSeconds: $deadline?->remaining());
             if ($response->isError) {
                 throw new ToolFailure('upstream_rejected', 502);
             }
             $result = $response->hasStructuredContent() ? $response->structuredContent : $response->content;
 
             return $entry->service->response($result);
-        });
+        }, $deadline);
     }
 
     /** Use handshake-era Streamable HTTP for upstream interoperability. */
-    private function connected(Connection $service, callable $action): array
+    private function connected(Connection $service, callable $action, ?Deadline $deadline): array
     {
         $client = Client::builder()->setClientInfo('MOSAIC', '0.1')
             ->setProtocolVersion(ProtocolVersion::V2025_11_25)
@@ -73,7 +75,7 @@ final readonly class McpUpstream
         $transport = new HttpTransport(
             $service->server,
             headers: null !== $service->bearer ? ['Authorization' => 'Bearer '.$service->bearer] : [],
-            httpClient: new Psr18Client($this->http->withOptions(['timeout' => 5, 'max_duration' => 10])),
+            httpClient: new Psr18Client($this->http->withOptions(['timeout' => 5, 'max_duration' => $deadline?->remaining() ?? 10, 'max_redirects' => 0])),
             reconnectPolicy: new ReconnectPolicy(maxAttempts: 0),
             maxSseBufferBytes: 1_048_576,
             maxResponseBodyBytes: 1_048_576,

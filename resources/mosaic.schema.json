@@ -11,7 +11,8 @@
             }
         },
         "users": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/user"}, {"$ref": "#/$defs/include"}]}},
-        "connections": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/connection"}, {"$ref": "#/$defs/discoverable"}, {"$ref": "#/$defs/include"}]}},
+        "connections": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/connection"}, {"$ref": "#/$defs/discoverable"}, {"$ref": "#/$defs/virtual"}, {"$ref": "#/$defs/include"}]}},
+        "tools": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/published"}, {"$ref": "#/$defs/include"}]}},
         "help": {"type": "array", "items": {"anyOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/include"}]}}
     },
     "$defs": {
@@ -38,13 +39,36 @@
                 "state": {"const": "hold"}
             }
         },
-        "target": {
+        "prefix": {"type": "string", "pattern": "^[a-z0-9]{1,4}(?![\\s\\S])"},
+        "service": {
             "allOf": [{"$ref": "#/$defs/rules"}],
-            "required": ["id", "name", "prefix", "type", "server"],
+            "required": ["id", "name", "prefix", "type"],
             "properties": {
                 "id": {"$ref": "#/$defs/id"},
                 "name": {"type": "string", "minLength": 1},
-                "prefix": {"type": "string", "pattern": "^[a-z0-9]{1,4}(?![\\s\\S])"},
+                "prefix": {"$ref": "#/$defs/prefix"}
+            }
+        },
+        "virtual": {
+            "allOf": [{"$ref": "#/$defs/service"}],
+            "required": ["tools"],
+            "unevaluatedProperties": false,
+            "properties": {
+                "type": {"const": "virtual"},
+                "tools": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"anyOf": [
+                        {"allOf": [{"$ref": "#/$defs/workflow"}], "unevaluatedProperties": false},
+                        {"$ref": "#/$defs/include"}
+                    ]}
+                }
+            }
+        },
+        "target": {
+            "allOf": [{"$ref": "#/$defs/service"}],
+            "required": ["server"],
+            "properties": {
                 "server": {"type": "string", "pattern": "^https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?(/[a-zA-Z0-9_.~-]+)*/?(?![\\s\\S])"},
                 "auth": {
                     "type": "object",
@@ -101,19 +125,63 @@
                 "match": {"type": "string", "pattern": "^[a-zA-Z0-9_.?*-]{1,64}(?![\\s\\S])"}
             }
         },
-        "tool": {
+        "operation": {
             "allOf": [{"$ref": "#/$defs/rules"}],
-            "required": ["name", "description", "method", "path"],
-            "unevaluatedProperties": false,
+            "required": ["name", "description"],
             "properties": {
                 "name": {"$ref": "#/$defs/id"},
                 "description": {"type": "string", "minLength": 1},
-                "method": {"enum": ["GET", "POST"]},
-                "path": {"type": "string", "pattern": "^/(?:[a-zA-Z0-9_~-][a-zA-Z0-9._~-]*(?:/[a-zA-Z0-9_~-][a-zA-Z0-9._~-]*)*)?(?![\\s\\S])"},
                 "inputSchema": {
                     "allOf": [{"$ref": "#/$defs/input"}],
                     "required": ["properties", "additionalProperties"],
                     "properties": {"additionalProperties": {"const": false}}
+                }
+            }
+        },
+        "tool": {
+            "allOf": [{"$ref": "#/$defs/operation"}],
+            "required": ["method", "path"],
+            "unevaluatedProperties": false,
+            "properties": {
+                "method": {"enum": ["GET", "POST"]},
+                "path": {"type": "string", "pattern": "^/(?:[a-zA-Z0-9_~-][a-zA-Z0-9._~-]*(?:/[a-zA-Z0-9_~-][a-zA-Z0-9._~-]*)*)?(?![\\s\\S])"}
+            }
+        },
+        "workflow": {
+            "allOf": [{"$ref": "#/$defs/operation"}],
+            "required": ["steps"],
+            "properties": {
+                "steps": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/step"}},
+                "output": {"not": {"type": "null"}}
+            }
+        },
+        "published": {
+            "allOf": [{"$ref": "#/$defs/workflow"}],
+            "required": ["prefix"],
+            "unevaluatedProperties": false,
+            "properties": {
+                "prefix": {"$ref": "#/$defs/prefix"},
+                "inputSchema": {"properties": {
+                    "properties": {"propertyNames": {"not": {"enum": ["_session", "_request"]}}}
+                }}
+            }
+        },
+        "step": {
+            "type": "object",
+            "required": ["id", "tool"],
+            "additionalProperties": false,
+            "properties": {
+                "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}(?![\\s\\S])", "not": {"const": "input"}},
+                "tool": {"type": "string", "pattern": "^[a-z0-9]{1,4}_[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?![\\s\\S])"},
+                "arguments": {"type": "object"},
+                "when": {
+                    "type": "object",
+                    "required": ["value", "equals"],
+                    "additionalProperties": false,
+                    "properties": {
+                        "value": {"type": "string", "pattern": "^\\{[^{}]+\\}(?![\\s\\S])"},
+                        "equals": {"type": ["boolean", "number", "string", "null"]}
+                    }
                 }
             }
         },

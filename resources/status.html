@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>MOSAIC · {{label}}</title>
+    <link rel="icon" href="/status/mark.png">
+    <link rel="stylesheet" href="/status/page.css">
+</head>
+<body>
+    <header>
+        <img src="/status/mark.png" alt="" width="160" height="160">
+        MOSAIC
+    </header>
+    <main>
+        <h1>Hello from<br>MOSAIC.</h1>
+        <p>MOSAIC brings your tools together so your AI assistant can find and use them in one place.</p>
+        <form action="/" method="get">
+            <div role="status" class="{{state}}">
+                <strong>{{label}}</strong>
+                <span>Checked at <time datetime="{{timestamp}}">{{time}} UTC</time></span>
+            </div>
+            <button type="submit">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 4v5h-5M21 9a9.3 9.3 0 1 0 0 6"/>
+                </svg>
+                Check again
+            </button>
+        </form>
+    </main>
+    <img class="landscape" src="/status/landscape.webp" width="1110" height="1356" alt="">
+</body>
+</html>

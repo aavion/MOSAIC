@@ -32,12 +32,16 @@ final readonly class YamlFiles
         $schema = file_get_contents(__DIR__.'/../../resources/mosaic.schema.json');
         $documents = ['reads' => 0];
         $root = $this->load($file, null, $schema, [], $documents);
-        foreach (['users', 'connections', 'help'] as $section) {
+        foreach (['users', 'connections', 'help', 'tools'] as $section) {
             $root->$section = $this->expand($root->$section ?? [], $section, $schema, [], $documents);
         }
         foreach ($root->connections as $index => $connection) {
             $connection = clone $connection;
-            $section = 'http' === $connection->type ? 'tools' : 'selectors';
+            $section = match ($connection->type) {
+                'http' => 'connection',
+                'virtual' => 'virtual',
+                default => 'discoverable',
+            };
             $connection->tools = $this->expand($connection->tools ?? [], $section, $schema, [], $documents);
             $root->connections[$index] = $connection;
         }
@@ -83,7 +87,7 @@ final readonly class YamlFiles
         foreach ($entries as $entry) {
             if (isset($entry->file)) {
                 $part = $this->load($entry->file, $section, $schema, $stack, $documents);
-                $included = $this->expand('selectors' === $section ? $part->tools : $part->$section, $section, $schema, [...$stack, $entry->file], $documents);
+                $included = $this->expand($part->tools ?? $part->$section, $section, $schema, [...$stack, $entry->file], $documents);
                 array_push($result, ...$included);
             } else {
                 $result[] = $entry;
@@ -153,15 +157,19 @@ final readonly class YamlFiles
         } catch (ParseException $error) {
             throw new InvalidConfiguration("$file: invalid YAML on line ".$error->getParsedLine().'.');
         }
+        // YAML accepts non-finite numbers that JSON Schema and workflow arguments cannot represent.
+        if (false === json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) {
+            throw new InvalidConfiguration("$file: expected JSON-compatible YAML values.");
+        }
 
         $rules = json_decode($schema, flags: JSON_THROW_ON_ERROR);
         if (null !== $section) {
-            $list = match ($section) {
-                'tools' => $rules->{'$defs'}->connection->properties->tools,
-                'selectors' => $rules->{'$defs'}->discoverable->properties->tools,
-                default => $rules->properties->$section,
-            };
-            $section = 'selectors' === $section ? 'tools' : $section;
+            if (isset($rules->properties->$section)) {
+                $list = $rules->properties->$section;
+            } else {
+                $list = $rules->{'$defs'}->$section->properties->tools;
+                $section = 'tools';
+            }
             $rules->properties = (object) [$section => $list];
             $rules->required = [$section];
         }

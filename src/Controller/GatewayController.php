@@ -43,7 +43,7 @@ final readonly class GatewayController
         } catch (InvalidConfiguration) {
             $response = new JsonResponse(['error' => 'invalid_configuration'], 503);
         } catch (ToolFailure $error) {
-            $response = new JsonResponse(['error' => $error->getMessage()], $error->status);
+            $response = new JsonResponse($error->payload(), $error->status);
         }
         if (503 === $response->getStatusCode()) {
             $response->headers->set('Retry-After', '5');

@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Configuration\ConfigLoader;
-use App\Configuration\InvalidConfiguration;
+use App\Gateway\Readiness;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -21,11 +20,9 @@ final class HealthController
 
     /** Report configuration errors without disclosing their contents. */
     #[Route('/readyz', methods: ['GET'])]
-    public function ready(ConfigLoader $config): JsonResponse
+    public function ready(Readiness $readiness): JsonResponse
     {
-        try {
-            $config->load();
-        } catch (InvalidConfiguration) {
+        if (!$readiness->isReady()) {
             return new JsonResponse(['status' => 'unavailable'], 503);
         }
 

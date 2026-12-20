@@ -45,15 +45,30 @@ cached listing. Use `mosaic:discover --report --dry-run` with a service and
 user to review compatibility before export. The report can contain descriptions
 and examples of user-facing values. Treat upstream text as untrusted.
 
+## Workflow and status page decisions
+
+Workflow definitions are data. The runner resolves whole JSON values and
+uses strict equality for optional steps. Each call goes through the gateway
+and the existing validators. There is no expression evaluator, background
+queue or persisted workflow state. A selector can refer to an operation
+that only becomes available when the upstream responds. Such a failure
+can happen after earlier steps have already run.
+
+The status page and readiness probe share a local check. The HTML response
+stays accessible when configuration fails. Only the probe changes the HTTP
+status to 503. CSS, the illustration, the mark and the Outfit font are local.
+The font's [license](../public/status/outfit-LICENSE.txt) ships with the files.
+
 ## Decisions for the next iteration
 
 1. **Compatibility.** Review a redacted specification from a real service.
    Use the skipped operations to prioritize support for additional input
    formats, parameter styles and schema composition. Keep validation consistent
    across MCP, HTTP and the generated client document.
-2. **Composed tools.** Define the smallest useful mapping between steps.
-   Specify how to handle a failed step after a successful mutation. Keep
-   authorization checks at every step and avoid automatic retries.
+2. **Workflow recovery.** The [workflow guide](workflows.md) describes the
+   partial result and the limits shared across nested calls. A timed-out
+   write can have an unknown outcome. Review idempotency support per
+   upstream before considering any replay mechanism.
 3. **OAuth.** Evaluate league/oauth2-server 9.5.0 (MIT) in isolation. Its
    [authorization code flow](https://oauth2.thephpleague.com/authorization-server/auth-code-grant/)
    normally issues JWTs. Its [repository interfaces](https://oauth2.thephpleague.com/access-token-repository-interface/)
@@ -76,8 +91,13 @@ Local tests use synthetic keys, mocked HTTP exchanges and a fake clock.
 They include a catalog of 1,001 tools, a competing refresh, failed pagination,
 credential rotation, access changes, export and reimport. The OpenAPI checks
 cover local file replacements, remote redirects and stream limits, invalid
-component references, held operations and nested JSON payloads. A separate local
+component references, held operations and nested JSON payloads. Workflow
+tests cover two identities, revoked access, cycle and limit checks, skipped
+and denied steps, and a failed write with exactly one attempt. A separate local
 production installation was checked over HTTP with synthetic credentials.
 It accepted a changed hold rule on the next request and failed closed on
-invalid YAML policy. No real IdP, external service, ChatGPT or Aster account
+invalid YAML policy. A production installation also picked up a new root
+tool and its removal on the next request. Chromium checks covered mobile
+and desktop layouts, keyboard refresh and the unavailable state.
+No real IdP, external service, ChatGPT or Aster account
 was connected. The CI matrix still needs to run on GitHub.

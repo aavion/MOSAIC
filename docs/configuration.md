@@ -1,7 +1,8 @@
 # Run the development preview
 
 MOSAIC reads `config/mosaic.yaml` on each request. By default the registry is
-empty. Health probes are public. All other endpoints require a bearer key.
+empty. The status page at `/`, its assets and the health probes are public.
+MCP, the OpenAPI document and tool endpoints require a bearer key.
 Use HTTPS and keep the Symfony development server on loopback.
 
 ## Create a local profile
@@ -221,10 +222,24 @@ receive a retryable error. A search across services reports failures under
 `unavailable`. OpenAPI uses `x-unavailable`. Restarting PHP or clearing the
 Symfony container is unnecessary for changes to the gateway YAML.
 
+## Combine tools
+
+A [workflow](workflows.md) can call HTTP, OpenAPI, MCP and other workflow
+tools in order. Use a virtual connection to keep the default MCP tool list
+small. Add a workflow to the top-level `tools` list to publish it directly
+to permitted users. Both forms use the same policy checks at every step.
+See the [project report example](examples/workflows.yaml).
+
 ## Endpoints and limits
+
+Visit `/` to check local readiness. **Check again** reloads the page and
+shows a fresh UTC timestamp. The page stays available when local configuration
+is invalid. It shows no user or service data and makes no upstream requests.
+Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 
 | Endpoint | Behavior |
 | --- | --- |
+| `GET /` | Public HTML introduction and local readiness |
 | `GET /healthz` | Process liveness |
 | `GET /readyz` | Local configuration and environment validation |
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |

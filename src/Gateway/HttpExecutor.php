@@ -22,10 +22,10 @@ final readonly class HttpExecutor
     }
 
     /** Send validated arguments once and return only a successful JSON response. */
-    public function execute(Entry $entry, \stdClass $arguments): array
+    public function execute(Entry $entry, \stdClass $arguments, ?Deadline $deadline = null): array
     {
         $service = $entry->service;
-        $options = ['max_redirects' => 0, 'max_duration' => 10, 'timeout' => 5, 'buffer' => false];
+        $options = ['max_redirects' => 0, 'max_duration' => $deadline?->remaining() ?? 10, 'timeout' => 5, 'buffer' => false];
         if (null !== $service->bearer) {
             $options['auth_bearer'] = $service->bearer;
         }
