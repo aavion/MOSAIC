@@ -10,6 +10,7 @@
                 "public_url": {"$ref": "#/$defs/origin"},
                 "oauth": {"$ref": "#/$defs/oauth"},
                 "assistant": {"$ref": "#/$defs/assistant"},
+                "updates": {"$ref": "#/$defs/updates"},
                 "policy": {"enum": ["permit", "deny", "hold", "hidden"]}
             }
         },
@@ -23,6 +24,15 @@
         "fieldName": {"type": "string", "pattern": "^[a-zA-Z0-9_.:/-]{1,128}(?![\\s\\S])"},
         "endpoint": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^https://[^\\s?#@]+(?![\\s\\S])"},
         "qualifiedName": {"type": "string", "pattern": "^[a-z0-9]{1,4}_[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}(?![\\s\\S])"},
+        "updates": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "interval": {"type": "integer", "minimum": 1, "maximum": 43200},
+                "source": {"type": "string", "maxLength": 2048, "pattern": "^https://[^\\s#]+(?![\\s\\S])"}
+            }
+        },
         "assistant": {
             "type": "object",
             "additionalProperties": false,

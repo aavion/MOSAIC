@@ -1,6 +1,6 @@
 {
     "name": "aavion/mosaic",
-    "version": "0.1.11-dev",
+    "version": "0.1.8-dev",
     "description": "A file-based MCP gateway for discovering and calling tools across services.",
     "type": "project",
     "license": "MIT",
@@ -16,6 +16,7 @@
         "firebase/php-jwt": "^7.0",
         "guzzlehttp/guzzle": "^8.8",
         "guzzlehttp/psr7": "^3.7",
+        "league/commonmark": "^2.10.15",
         "league/oauth2-client": "^2.10",
         "league/oauth2-server": "^9.5",
         "league/uri-interfaces": "^7.10",

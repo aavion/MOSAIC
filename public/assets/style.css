@@ -177,7 +177,7 @@ button:is(:hover, :active) {
 .notice p { font-size: max(1.25rem, 2cqw); } */
 .notice a { margin-left: 2.1em; }
 .overview h1 { font-size: 9.35cqw; }
-.overview p { font-size: max(1.125rem, 2.5cqw); }
+.overview > p { font-size: max(1.125rem, 2.5cqw); }
 .overview .copyright { margin: 0; font-size: .8rem; text-align: right; }
 
 .overview form {
@@ -195,6 +195,58 @@ button:is(:hover, :active) {
     font-variant-numeric: tabular-nums;
 }
 
+.updates {
+    margin-top: 1.5em;
+    padding: .95em 1em;
+    border-left: .2em solid var(--link);
+    border-radius: 0 .45em .45em 0;
+    background: rgb(255 255 255 / 28%);
+    font-size: clamp(1rem, 1.65cqw, 1.2rem);
+    color: var(--text);
+}
+
+.release {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75em;
+}
+
+.release h2 {
+    margin: 0 0 .15em;
+    color: var(--ink);
+    font-size: 1.12em;
+    line-height: 1.2;
+}
+
+.release a {
+    padding: .55em .8em;
+    border-radius: .4em;
+    background: var(--text);
+    color: white;
+    font-weight: 500;
+}
+
+.release a:hover { background: var(--ink); }
+.release b { margin-left: .25em; }
+.updates p { font-size: 1em; }
+.updates summary {
+    margin-top: .75em;
+    padding-top: .7em;
+    border-top: 1px solid rgb(33 51 98 / 22%);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.updates summary:hover { text-decoration: underline; }
+.changes h3 { margin: 1em 0 .4em; font-size: 1.1em; color: var(--ink); }
+.changes h4 { margin: .8em 0 .35em; font-size: 1em; }
+.changes :is(ul, ol) { margin: .45em 0; padding-left: 1.25em; }
+.changes li + li { margin-top: .35em; }
+.changes pre { white-space: pre-wrap; font-size: .9em; }
+.changes blockquote { margin-inline: 1em; }
+
 @media (max-width: 50rem), (orientation: portrait) and (max-width: 65rem) {
     .page {
         display: flex;
@@ -208,7 +260,7 @@ button:is(:hover, :active) {
     h1 { font-size: max(2rem, 10cqw); }
     /*.notice h1 { font-size: 14cqw; }*/
     .overview h1 { font-size: 19cqw; }
-    .overview p { font-size: max(1.125rem, 5cqw); }
+    .overview > p { font-size: max(1.125rem, 5cqw); }
     .overview form { margin-top: 1.5rem; padding-top: 1.25rem; }
     .landscape { align-self: center; width: min(86%, 33svh); }
 }

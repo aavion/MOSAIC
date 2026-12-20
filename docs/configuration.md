@@ -249,16 +249,73 @@ By default, each question includes the full catalog allowed by the
 `settings.assistant.max_candidates` to an integer from 1 to 100 for local
 selection. Discovery and health checks never contact the model.
 
+## Release notifications
+
+Opening `/` or selecting **Check again** runs the local readiness check.
+If configuration is valid, the status page also checks for a newer build.
+By default the server contacts [versions.json](https://docs.aavion.dev/versions.json)
+at most once a day after a successful check. The `check` query parameter
+contains the project name, installed numeric version and optional channel
+suffix. MOSAIC sends no client credentials or user data. Visitors share
+a cached result for each source, version and channel.
+
+To keep the page entirely local, disable the check in your gateway YAML.
+
+```yaml
+settings:
+  updates:
+    enabled: false
+```
+
+| Setting under `settings.updates` | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Permit a server-side release check on the public page |
+| `interval` | `1440` | Minutes between checks, from 1 to 43,200 |
+| `source` | `https://docs.aavion.dev/versions.json` | Fixed HTTPS URL of a [compatible service](operations.md#publish-a-release) without the `check` parameter |
+
+Only `MOSAIC_UPDATE_CHANNEL` selects the channel. The supplied `.env`
+sets it to `dev`. Changing `APP_ENV` has no effect on update checks.
+To follow stable releases, set the following value in the server
+environment or in a preserved `.env.local`.
+
+```dotenv
+MOSAIC_UPDATE_CHANNEL=stable
+```
+
+Rebuild any compiled environment file when changing deployment settings.
+MOSAIC never writes to the environment files.
+
+MOSAIC strips any Composer version suffix before building the request.
+Stable releases use the numeric version alone. Other channels add their
+name as a suffix. These examples apply to both `0.1.4-dev` and `0.1.4`.
+
+| `MOSAIC_UPDATE_CHANNEL` | `check` parameter | Release field |
+| --- | --- | --- |
+| `stable`, empty or unset | `MOSAIC__v0.1.4` | `latest.stable` |
+| `dev` | `MOSAIC__v0.1.4-dev` | `latest.dev` |
+| `beta` | `MOSAIC__v0.1.4-beta` | `latest.beta` |
+
+The notice appears only for a newer numeric version. The release service
+combines the approved changes since the installed build into one
+expandable changelog. **Download** opens the maintainer's optional
+HTTPS page. MOSAIC never installs updates.
+
+The server revalidates the result using its ETag when available. It allows
+two seconds and 2 MiB per response, and follows no redirects. A failed
+check preserves the last usable result. The next request can retry after
+five minutes or the configured interval, whichever is shorter. Concurrent
+visitors can use the previous result while a refresh is in progress.
+
 ## Endpoints and limits
 
-Visit `/` to check local readiness. **Check again** reloads the page and
-shows a fresh UTC timestamp. The page stays available when local configuration
-is invalid. It shows no user or service data and makes no upstream requests.
+The public page shows the time of the local readiness check in UTC.
+It stays available when local configuration is invalid and shows no
+user or service data. Release checks never change readiness.
 Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 
 | Endpoint | Behavior |
 | --- | --- |
-| `GET /` | Public HTML introduction and local readiness |
+| `GET /` | Public HTML introduction, local readiness and optional release notice |
 | `GET /healthz` | Process liveness |
 | `GET /readyz` | Local configuration and environment validation |
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |

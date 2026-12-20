@@ -22,7 +22,7 @@ final class HealthController
     #[Route('/readyz', methods: ['GET'])]
     public function ready(Readiness $readiness): JsonResponse
     {
-        if (!$readiness->isReady()) {
+        if (null === $readiness->configuration()) {
             return new JsonResponse(['status' => 'unavailable'], 503);
         }
 

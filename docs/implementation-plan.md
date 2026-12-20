@@ -137,6 +137,19 @@ Verify credential recovery, cache isolation and updated permissions.
 and test boundaries. Live provider and Semaphore checks remain separate.
 The development series is still pending review.
 
+## Release notifications
+
+- [x] Request updates for the installed version and channel. Show the
+  combined changelog and optional HTTPS download link on the public page.
+- [x] Cache each result by source, version and channel. Revalidate with
+  ETags and keep the last valid result during outages.
+- [x] Test channel selection, safe changelog rendering, unavailable
+  feeds and independent local probes.
+
+**Local verification** Simulated feeds cover multiple releases, a missing
+download link and the stable default. See the [release checks](review.md#release-notifications)
+and [operator settings](configuration.md#release-notifications).
+
 ## Optional extensions after the first release
 
 - [ ] Add isolated stdio processes only on hosts that permit subprocesses.

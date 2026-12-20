@@ -23,6 +23,7 @@ final readonly class GatewayConfig
         public array $help,
         public SecuritySettings $security = new SecuritySettings(),
         public ?AssistantSettings $assistant = null,
+        public UpdateSettings $updates = new UpdateSettings(),
     ) {
     }
 

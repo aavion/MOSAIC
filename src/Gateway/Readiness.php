@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Gateway;
 
 use App\Configuration\ConfigLoader;
+use App\Configuration\GatewayConfig;
 use App\Configuration\InvalidConfiguration;
 
 /** Share one local check between the public page and the readiness probe. */
@@ -15,14 +16,12 @@ final readonly class Readiness
     }
 
     /** Read the current configuration without contacting any upstream or exposing errors. */
-    public function isReady(): bool
+    public function configuration(): ?GatewayConfig
     {
         try {
-            $this->config->load();
+            return $this->config->load();
         } catch (InvalidConfiguration) {
-            return false;
+            return null;
         }
-
-        return true;
     }
 }

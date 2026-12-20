@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transport;
 
+use App\Update\UpdateNotice;
 use App\Version;
 
 /** Render the bundled browser views inside the shared MOSAIC layout. */
@@ -16,18 +17,23 @@ enum HtmlPage: string
     case AuthorizationError = 'authorization-error';
 
     /**
-     * Only local templates supply markup. Substitute escaped text in one pass so client names cannot expand placeholders.
+     * Escape text in one pass so inserted values cannot expand placeholders. Only the status page accepts release notes.
      *
      * @param array<string, string> $fields Placeholder to plain text
      */
-    public function render(#[\SensitiveParameter] array $fields, bool $ldap = false): string
-    {
+    public function render(
+        #[\SensitiveParameter] array $fields,
+        bool $ldap = false,
+        ?UpdateNotice $update = null,
+    ): string {
         $directory = __DIR__.'/../../resources/';
         $layout = file_get_contents($directory.'page.html');
         $content = file_get_contents($directory.$this->value.'.html');
         $values = array_map(static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $fields);
         if (self::Consent === $this) {
             $values['{{login}}'] = $ldap ? file_get_contents($directory.'ldap.html') : '';
+        } elseif (self::Status === $this) {
+            $values['{{update}}'] = $update ? UpdatePanel::render($update) : '';
         }
 
         return strtr($layout, [

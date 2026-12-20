@@ -12,7 +12,9 @@ Use PHP 8.4.1 or later with LDAP and Sodium, and Composer 2. Install
 the versions in `composer.lock` from the release directory. Set
 `APP_ENV=prod` and `APP_DEBUG=0` for both deployment and web requests.
 Supply a separate random `APP_SECRET` through the process environment.
-Set `DEFAULT_URI` to the external HTTPS origin.
+Set `DEFAULT_URI` to the external HTTPS origin. Choose an
+[update channel](configuration.md#release-notifications) explicitly
+if this installation should follow a channel other than `dev`.
 
 ```sh
 export APP_ENV=prod APP_DEBUG=0
@@ -44,8 +46,54 @@ composer update --lock --no-install --no-scripts
 composer validate --strict --no-check-version
 ```
 
-Review the lock file diff and commit both files together. When publishing
-a release, use the same version string for its Git tag.
+Review the lock file diff and commit both files together. Use a new numeric
+version for every build. The development suffix in Composer is independent
+of the channels that receive the build.
+
+### Publish a release
+
+Publish one record per build in Flex. Select all approved channels on
+that record. Include only changes since the preceding build in each
+Markdown changelog. Keep older records so the service can combine the
+changes for users who skip releases. The notes are public.
+
+The [status page](configuration.md#release-notifications) requests
+`GET /versions.json?check=MOSAIC__v{version}` for stable releases and reads
+`latest.stable`. Other channels append `-{channel}` to the numeric version.
+For example, a check for `MOSAIC__v0.1.3-dev` can return this schema 1
+response.
+
+```json
+{
+  "schema": 1,
+  "projects": {
+    "dbce7bc7024007af8beb11b5f7f2a4d7": {
+      "project": "MOSAIC",
+      "active": true,
+      "latest": {
+        "dev": {
+          "version": "0.1.5",
+          "from_version": "0.1.4",
+          "changelog": "### 0.1.5\n\n- Added `ask`.\n\n### 0.1.4\n\n- Added OAuth sign-in.",
+          "download": "https://www.aavion.dev/mosaic/download"
+        }
+      }
+    }
+  }
+}
+```
+
+The service supplies one changelog under `latest.<channel>`, newest
+release first. MOSAIC compares the target version with the installed
+version. The optional HTTPS download link can come from the project
+if the release omits it.
+
+Return HTTP 200 with `{"schema":1,"projects":{}}` when no update applies.
+For an unknown or unpublished channel, return HTTP 404 with
+`{"schema":1,"projects":{},"error":"unknown_or_unpublished_channel"}`.
+MOSAIC also accepts the earlier `unknown_channel` code in the same response.
+These empty results use the normal refresh interval. All other HTTP 404
+responses count as failed checks.
 
 ## Upgrade from an earlier development build
 

@@ -12,6 +12,7 @@ packages. The package license now matches the repository's MIT license.
 
 | Choice | Reason and trade-off |
 | --- | --- |
+| [league/commonmark](https://commonmark.thephpleague.com/2.x/security/) 2.10.15, BSD-3-Clause | Renders release notes with raw HTML escaped and bounded nesting. Adds four transitive packages. The five packages use about 2.4 MiB on the development machine. |
 | [mcp/sdk](https://github.com/modelcontextprotocol/php-sdk) 0.10.0, Apache-2.0 | Provides client and server transports, explicit tool registration, protocol validation and pagination types. Brings PSR and PHPDoc dependencies. Review minor updates while the API is pre-1.0. |
 | Symfony PSR HTTP Message Bridge 8.2.2 and Nyholm PSR-7 1.8.3, MIT | Connect Symfony requests to the SDK. The Symfony MCP bundle 0.15.0 requires SDK 0.9.x. Direct integration permits 0.10.0. |
 | Opis JSON Schema 2.6.3, Apache-2.0 | Also used by the SDK. Reuse it for YAML structure and selected tool inputs. |
@@ -161,6 +162,22 @@ The security policy covers the development series and private reporting.
 The public issue tracker, security advisory page and contact page returned
 HTTP 200. No report was submitted.
 
-A future opt-in update check could look up the exact project version as
-a release tag in the documentation site's Flex object. Keep the public
-readiness page independent of that service.
+## Release notifications
+
+The public status page sends the project name, numeric version and
+optional channel suffix. Cached results, ETags and refresh locks
+are separate for each source and `check` value. The service combines the
+changelog. MOSAIC renders Markdown links and images as labels and shows
+notes larger than 32 KiB as escaped text. The server never probes the
+download page.
+
+Tests cover conditional requests, a concurrent refresh, a failed first
+request, a malformed replacement, the stable default, numeric comparison,
+cross-channel releases and empty results. Chromium exercised closed and
+expanded notes with keyboard and pointer input at widths from 320 to
+1,440 pixels. The browser tests used sample releases and a test download URL.
+
+A separate live check for `0.1.3-dev` returned one changelog covering
+`0.1.4` through `0.1.7`. The check for `0.1.8-dev` returned an empty
+project map. Both requests returned HTTP 304 when repeated with their
+ETags.

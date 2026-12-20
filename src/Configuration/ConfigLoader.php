@@ -49,6 +49,7 @@ final readonly class ConfigLoader
             $root->help,
             $security,
             AssistantSettings::fromConfig($root->settings->assistant ?? null, $this->files),
+            UpdateSettings::fromConfig($root->settings->updates ?? null),
         );
     }
 

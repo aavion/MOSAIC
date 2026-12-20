@@ -229,6 +229,15 @@ for authentication, consent and credential entry. Every browser page
 shows the project name and version in its footer. MCP and OpenAPI use the
 same version from `composer.json`.
 
+Only the public HTML status page checks for updates. The server sends
+the project name and installed numeric version. Only `MOSAIC_UPDATE_CHANNEL`
+selects the channel. A missing or empty value selects `stable`. All other
+channels add a suffix to the version. The release service selects the
+latest approved build and combines the changes. MOSAIC shows the notes
+and optional download link only for a newer build on that channel.
+Cache results by source, version and channel. Keep the last valid result
+on failure. Local probes and the `status` tool run independently.
+
 ## Workflows and assistant
 
 Root tools and virtual services use the same execution path. A workflow declares
