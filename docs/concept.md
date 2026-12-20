@@ -247,9 +247,11 @@ defines the syntax, response shapes and limits.
 
 `ask` calls one configured model endpoint, for example through LiteLLM or
 OpenWebUI. Include the question, approved group claims, optional text or
-Markdown context and policy-filtered contracts. Include denied summaries in
-search so the assistant can distinguish missing access from a missing tool.
-For large catalogs, shortlist candidates locally before sending full schemas.
+Markdown context and policy-filtered contracts. Include approved denial
+summaries so the assistant can distinguish missing access from a missing
+tool. Send all eligible contracts in a stable order before the question.
+Reject a full catalog that exceeds the request budget. Operators can opt
+into local selection to limit the number of contracts.
 Allowlist fields sent to the model. Never send secrets. The assistant can
 recommend tools and explain access, but cannot invoke tools or change policy.
 Validate structured recommendations against the exact names sent to the

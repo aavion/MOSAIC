@@ -61,7 +61,8 @@ flowchart LR
   and delegate sign-in to [OIDC, OAuth or LDAP](docs/identity.md).
   Store personal tokens in the [encrypted file vault](docs/storage.md).
 - **Get tool suggestions.** [Enable the assistant](docs/assistant.md) to
-  share selected contracts, group labels and optional context with a model.
+  share the caller's full eligible catalog, mapped group labels and optional
+  context with a model. You can limit the catalog to local search results.
   The assistant can explain missing permissions without executing a tool.
 - **Run on one server.** Refresh catalogs on demand with Symfony Cache and
   Lock. No database, worker or cron job is required.

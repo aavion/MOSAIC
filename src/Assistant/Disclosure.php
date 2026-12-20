@@ -33,6 +33,7 @@ final class Disclosure
                 $groups[] = $this->settings->groupMap[$group];
             }
         }
+        sort($groups, SORT_STRING);
         $this->groups = array_values(array_unique($groups));
         $this->secrets = array_values(array_filter([
             $this->settings->apiKey, $caller->subjectToken, ...array_values($caller->claims),

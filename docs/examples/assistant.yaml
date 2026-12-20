@@ -6,6 +6,8 @@ settings:
     model: gpt-6-luna
     reasoning_effort: none
     inline_tool: true
+    # Send the full permitted catalog by default. Uncomment to rank tools locally.
+    # max_candidates: 32
     api_key: '%env(MOSAIC_MODEL_KEY)%'
     group_map:
       developers: engineering

@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace App\Assistant;
 
-use App\Access\Decision;
-use App\Catalog\Catalog;
 use App\Catalog\Entry;
-use App\Gateway\Deadline;
 
 /** Rank locally before projecting schemas. Keep at most the configured number of candidates in memory. */
 final class Shortlist
@@ -31,25 +28,21 @@ final class Shortlist
         $this->best = new \SplPriorityQueue();
     }
 
-    /** @return list<array> Visible contracts and operator-approved denial notices, best matches first. */
-    public function search(Catalog $catalog, Deadline $deadline): array
+    /**
+     * @param iterable<Entry|array> $candidates
+     * @return list<Entry|array> Best matches first, without projecting unused schemas.
+     */
+    public function search(iterable $candidates): array
     {
-        foreach ($catalog->entries(deadline: $deadline) as $entry) {
-            $tool = $entry->operation;
-            $this->consider($tool->name, $tool->description, $entry);
-        }
-        foreach ($catalog->assistant->denied() as $name => $summary) {
-            $this->consider($name, $summary, [
-                'name' => $name, 'access' => Decision::Deny->value, 'description' => $summary,
-                'reason' => 'You do not have permission to use this tool.',
-            ]);
-        }
-        $results = [];
-        foreach ($this->best as $candidate) {
-            $results[] = $candidate instanceof Entry ? self::contract($candidate) : $candidate;
+        foreach ($candidates as $candidate) {
+            if ($candidate instanceof Entry) {
+                $this->consider($candidate->operation->name, $candidate->operation->description, $candidate);
+            } else {
+                $this->consider($candidate['name'], $candidate['description'], $candidate);
+            }
         }
 
-        return array_reverse($results);
+        return array_reverse(iterator_to_array($this->best, false));
     }
 
     /** Report an incomplete search even when the most relevant matches fit the prompt. */
@@ -73,38 +66,5 @@ final class Shortlist
         if ($this->best->count() > $this->limit) {
             $this->best->extract();
         }
-    }
-
-    /** Copy only public fields. A workflow's steps, execution mapping and connection are private. */
-    private static function contract(Entry $entry): array
-    {
-        $tool = $entry->operation;
-        $data = [
-            'name' => $tool->name, 'access' => $entry->access->value, 'description' => $tool->description,
-            'inputSchema' => self::schema($tool->schema),
-        ];
-        if (Decision::Hold === $entry->access) {
-            $data['reason'] = 'Awaiting approval.';
-        }
-
-        return $data;
-    }
-
-    /** InputContract validates the public schema vocabulary. Omit example values in defaults at every depth. */
-    private static function schema(array $schema): array
-    {
-        unset($schema['default']);
-        if (isset($schema['properties'])) {
-            $fields = [];
-            foreach ($schema['properties'] as $name => $field) {
-                $fields[$name] = self::schema((array) $field);
-            }
-            $schema['properties'] = (object) $fields;
-        }
-        if (isset($schema['items'])) {
-            $schema['items'] = self::schema((array) $schema['items']);
-        }
-
-        return $schema;
     }
 }

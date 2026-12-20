@@ -139,21 +139,45 @@ the operation and outcome without the question or answer.
 
 ## Limits and model contract
 
-MOSAIC ranks candidates locally. Exact qualified names take priority, followed
-by matches in names and descriptions. The configurable limits are per request.
+By default, each `ask` request includes the full catalog allowed by the
+[disclosure rules](#control-what-leaves-mosaic). This lets the model use
+knowledge from your gateway to pick a tool even if the question never
+mentions the tool name. For example, if six sites use the same CMS, a
+knowledge entry such as “Dominik's homepage uses the prefix dom_” can
+identify the right site. You can also put that mapping in `context_file`
+if all callers may see it.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| `max_candidates` | 32 | 1 to 100 |
-| `max_prompt_bytes` | 65,536 | 4,096 to 262,144 |
+| `max_candidates` | `all` | `all` or an integer from 1 to 100 |
+| `max_prompt_bytes` | 1,048,576 for `all`, 65,536 for a numeric limit | 4,096 to 4,194,304 |
+
+**Upgrading an enabled assistant** can increase the data sent per request.
+Set `settings.assistant.max_candidates: 32` to keep the previous local
+selection. A numeric limit prioritizes exact qualified names, followed by
+matches in names and descriptions. This can exclude a tool that only the
+model's external knowledge would identify.
 
 The byte limit covers the complete encoded JSON request, including the
-system message and escaping. MOSAIC skips a contract that cannot fit.
-`partial: true` signals a shortened list or unavailable discovery. Narrow
-the question with a qualified name or use `list` and `help` for a direct check.
+system message and escaping. In full mode, MOSAIC returns HTTP 413 before
+contacting the model if the catalog does not fit. With a numeric limit,
+MOSAIC skips oversized contracts and returns HTTP 413 if none fit.
+`partial: true` signals unavailable discovery in either mode or a list
+shortened by local selection.
 
-The request contains one system message and one JSON data message with the
-question, mapped groups, context, partial flag and tool projections.
+### Prompt caching
+
+The system instructions come first. The next message contains JSON with
+the tools, context, mapped groups and partial flag. MOSAIC sorts the full
+catalog by qualified name and the group labels alphabetically. The final
+message contains only the question.
+
+MOSAIC sends the request in full each time. [OpenAI prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching)
+can reuse an identical prefix. Retrieval or compression in a gateway may
+change that prefix. The whole prompt still needs to fit the model's context
+window. The byte limit does not measure tokens.
+
+### Model response
 
 The example uses [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)
 with `reasoning_effort: none` for Chat Completions function calling. Leave
@@ -190,7 +214,7 @@ redirects and makes no automatic retry.
 | HTTP status | Error | Meaning |
 | --- | --- | --- |
 | 400 | `invalid_arguments` or `unsafe_assistant_input` | Invalid question or a known credential in model input |
-| 413 | `assistant_prompt_too_large` | Required data or every shortlisted contract exceeds the budget |
+| 413 | `assistant_prompt_too_large` | Full catalog or required data exceeds the budget, or no shortlisted contract fits |
 | 502 | `assistant_unavailable` | Model transport failure or non-200 status |
 | 502 | `invalid_assistant_response` | Invalid, unsafe or oversized model output |
 | 504 | `assistant_timeout` | The shared deadline expired before a request could start |

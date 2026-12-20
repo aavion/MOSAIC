@@ -34,6 +34,7 @@ final class ShortlistTest extends TestCase
     private MockHttpClient $http;
     private Assistant $assistant;
     private array $selection = [];
+    private array $messages;
     private array $payload;
 
     protected function setUp(): void
@@ -45,6 +46,30 @@ final class ShortlistTest extends TestCase
             new ArrayAdapter(), new LockFactory(new InMemoryStore()), $clock);
         $this->http = new MockHttpClient($this->reply(...));
         $this->assistant = new Assistant(new ModelClient($this->http));
+    }
+
+    /** With no limits configured, every contract precedes the question in a stable message prefix. */
+    public function testFullCatalog(): void
+    {
+        $this->fixtures->largeCatalog = true;
+        $first = 'Can I use gh_item_1?';
+        $last = "Welche Felder braucht gh_item_1001?\nBitte mit Beispiel.";
+        $this->selection = ['gh_item_1001'];
+        $reply = $this->assistant->ask($this->catalog([]), $first);
+        self::assertCount(1001, $this->payload['tools']);
+        self::assertFalse($reply['partial']);
+        self::assertFalse($this->payload['partial']);
+        self::assertSame('gh_item_1001', $reply['recommendations'][0]['tool']);
+        $names = array_map(static fn (int $id): string => 'gh_item_'.$id, range(1, 1001));
+        self::assertEqualsCanonicalizing($names, array_column($this->payload['tools'], 'name'));
+        self::assertSame(array_fill(0, 1001, ['type' => 'object']), array_column($this->payload['tools'], 'inputSchema'));
+        self::assertSame(['system', 'user', 'user'], array_column($this->messages, 'role'));
+        self::assertSame($first, $this->messages[2]['content']);
+        $prefix = array_slice($this->messages, 0, 2);
+
+        $this->assistant->ask($this->catalog([]), $last);
+        self::assertSame($prefix, array_slice($this->messages, 0, 2));
+        self::assertSame(['role' => 'user', 'content' => $last], $this->messages[2]);
     }
 
     /** Ranking finds an exact name near the end of 1,001 tools and rejects unsent but valid results. */
@@ -122,7 +147,7 @@ final class ShortlistTest extends TestCase
     }
 
     /** Use the same connection and principal across changes to local disclosure rules. */
-    private function catalog(array $selectors, int $limit = 32, Policy $service = new Policy()): Catalog
+    private function catalog(array $selectors, ?int $limit = null, Policy $service = new Policy()): Catalog
     {
         $settings = new AssistantSettings('https://model.example.org/ask', 'fixture',
             deniedSummaries: ['gh_create_issue' => 'Publish bug reports', 'gh_list_issues' => 'Browse reports'],
@@ -138,7 +163,8 @@ final class ShortlistTest extends TestCase
     private function reply(string $method, string $url, array $options): JsonMockResponse
     {
         $body = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
-        $this->payload = json_decode($body['messages'][1]['content'], true, flags: JSON_THROW_ON_ERROR);
+        $this->messages = $body['messages'];
+        $this->payload = json_decode($this->messages[1]['content'], true, flags: JSON_THROW_ON_ERROR);
         $content = json_encode(['answer' => 'Example answer.', 'recommendations' => $this->selection], JSON_THROW_ON_ERROR);
 
         return new JsonMockResponse(['choices' => [[

@@ -51,12 +51,31 @@ final class PromptTest extends KernelTestCase
     {
         $large = $this->operation('wt_large', str_repeat('"ä\\', 1000));
         $small = $this->operation('wt_small', str_repeat('ä', 800));
-        $result = $this->assistant->ask($this->catalog([$large, $small]), 'Try wt_large.');
+        $result = $this->assistant->ask($this->catalog([$large, $small], limit: 32), 'Try wt_large.');
         self::assertTrue($result['partial']);
         self::assertLessThanOrEqual(4096, strlen($this->body));
         self::assertSame(['wt_small'], array_column($this->payload['tools'], 'name'));
         self::assertSame($small->description, $this->payload['tools'][0]['description']);
         self::assertSame(1, $this->http->getRequestsCount());
+    }
+
+    /** A full request cannot silently omit the one tool that outside knowledge might identify. */
+    public function testRejectIncompleteCatalog(): void
+    {
+        $small = $this->operation('wt_small');
+        $large = $this->operation('wt_large', str_repeat('ä', 3000));
+        $this->reject($this->catalog([$small, $large]), 'Try wt_small.', 'assistant_prompt_too_large');
+    }
+
+    /** Unchanged catalogs yield the same prefix across questions and service file reorderings. */
+    public function testCatalogOrder(): void
+    {
+        $tools = [$this->operation('wt_second'), $this->operation('wt_first')];
+        $this->assistant->ask($this->catalog($tools), 'Try wt_second.');
+        $first = $this->payload;
+        $this->assistant->ask($this->catalog(array_reverse($tools)), 'Try wt_first.');
+        self::assertSame($first, $this->payload);
+        self::assertSame(['wt_first', 'wt_second'], array_column($this->payload['tools'], 'name'));
     }
 
     /** Preserve nested input types, including property names that also occur as schema keywords. */
@@ -67,7 +86,7 @@ final class PromptTest extends KernelTestCase
         $op = $this->operation('wt_test', schema: ['type' => 'object', 'properties' => (object) ['default' => $field]]);
         $result = $this->assistant->ask($this->catalog([$op]), 'Which tool?');
         self::assertFalse($result['partial']);
-        self::assertSame(['engineering'], $this->payload['groups']);
+        self::assertSame(['design', 'engineering'], $this->payload['groups']);
         self::assertSame(['type' => 'string', 'minLength' => 1],
             $this->payload['tools'][0]['inputSchema']['properties']['default']['items']);
         self::assertSame('sensitive-default', $item->default);
@@ -108,14 +127,15 @@ final class PromptTest extends KernelTestCase
     }
 
     /** Use a static service to isolate the assistant from upstream discovery. */
-    private function catalog(array $tools, string $context = '', int $limit = 32): Catalog
+    private function catalog(array $tools, string $context = '', ?int $limit = null): Catalog
     {
         $settings = new AssistantSettings('https://model.example.org/ask', 'guide', 'fixture-model',
-            ['007' => 'engineering', '1007' => 'engineering'], ['wt_forecast' => 'Weather'], $context, 4096, $limit);
+            ['007' => 'engineering', '1007' => 'engineering', 'private-design' => 'design'],
+            ['wt_forecast' => 'Weather'], $context, 4096, $limit);
         $service = new Connection('weather', 'Weather', 'wt', 'https://weather.example.org', new Policy(),
             array_column($tools, null, 'name'), 'fixture-service');
         $config = new GatewayConfig([], ['weather' => $service], Decision::Permit, ['private-help'], assistant: $settings);
-        $principal = new Principal('private-id', 'private-name', ['1007', '007', 'private-group'], 'private-issuer',
+        $principal = new Principal('private-id', 'private-name', ['1007', '007', 'private-design', 'private-group'], 'private-issuer',
             ['private-token' => 'fixture-claim'], 'fixture-subject');
 
         return new Catalog($principal, $config, self::getContainer()->get(Discovery::class));
@@ -127,7 +147,7 @@ final class PromptTest extends KernelTestCase
         return new Operation($name, $text, $schema, new Policy($access), 'private-operation', 'POST', '/private');
     }
 
-    /** Recommend only the highest-ranked candidate, regardless of permission. */
+    /** Recommend the first supplied candidate, regardless of permission. */
     private function reply(string $method, string $url, array $options): JsonMockResponse
     {
         $this->body = $options['body'];

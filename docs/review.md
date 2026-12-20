@@ -114,7 +114,8 @@ command verified the records again with only the new key.
 Assistant tests capture a simulated Chat Completions exchange, including the
 optional inline response function and a plain-text fallback. They check
 permission changes against cached catalogs, denied and hidden names, mapped
-groups, credential echoes, prompt limits and suggestions outside the shortlist.
+groups, credential echoes, prompt limits and suggestions outside the supplied
+catalog. Two questions use the same catalog prefix with 1,001 tools.
 Check the configured gateway's support for the example model and function
 format before enabling it for users.
 

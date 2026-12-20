@@ -7,10 +7,10 @@ namespace App\Configuration;
 /** Request-local, operator-approved model endpoint and disclosure settings. */
 final readonly class AssistantSettings
 {
-    private const DEFAULT_PROMPT_BYTES = 65_536;
-    private const DEFAULT_CANDIDATES = 32;
+    public int $maxPromptBytes;
 
     /**
+     * @param int|null $maxCandidates A null limit sends all disclosable contracts without ranking.
      * @param array<string|int, string> $groupMap PHP stores decimal group names as integer keys.
      * @param array<string, string> $deniedSummaries Exact qualified tool names mapped to public summaries.
      */
@@ -21,11 +21,12 @@ final readonly class AssistantSettings
         public array $groupMap = [],
         public array $deniedSummaries = [],
         public string $context = '',
-        public int $maxPromptBytes = self::DEFAULT_PROMPT_BYTES,
-        public int $maxCandidates = self::DEFAULT_CANDIDATES,
+        ?int $maxPromptBytes = null,
+        public ?int $maxCandidates = null,
         public bool $inlineTool = false,
         public ?string $reasoningEffort = null,
     ) {
+        $this->maxPromptBytes = $maxPromptBytes ?? (null === $maxCandidates ? 1_048_576 : 65_536);
     }
 
     /** Resolve secrets and context only after explicit activation, outside the YAML cache. */
@@ -44,13 +45,15 @@ final readonly class AssistantSettings
             throw new InvalidConfiguration('Invalid assistant API key.');
         }
 
+        $limit = $node->max_candidates ?? 'all';
+
         return new self(
             $url, $node->model, $key,
             (array) ($node->group_map ?? []),
             (array) ($node->denied_summaries ?? []),
             isset($node->context_file) ? $files->context($node->context_file) : '',
-            (int) ($node->max_prompt_bytes ?? self::DEFAULT_PROMPT_BYTES),
-            (int) ($node->max_candidates ?? self::DEFAULT_CANDIDATES),
+            isset($node->max_prompt_bytes) ? (int) $node->max_prompt_bytes : null,
+            'all' === $limit ? null : (int) $limit,
             $node->inline_tool ?? false,
             $node->reasoning_effort ?? null,
         );

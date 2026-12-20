@@ -242,7 +242,10 @@ The optional [assistant](assistant.md) adds `ask` to MCP, default help and
 OpenAPI when `settings.assistant.enabled` is true. Start with the
 [example configuration](examples/assistant.yaml). Review the group mapping,
 approved denial summaries, context file and provider before enabling it.
-Discovery and health checks never contact the model.
+By default, each question includes the full catalog allowed by the
+[disclosure rules](assistant.md#control-what-leaves-mosaic). Set
+`settings.assistant.max_candidates` to an integer from 1 to 100 for local
+selection. Discovery and health checks never contact the model.
 
 ## Endpoints and limits
 

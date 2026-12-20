@@ -55,10 +55,21 @@ final class AssistantConfigTest extends TestCase
         self::assertSame([], $assistant->groupMap);
         self::assertSame([], $assistant->deniedSummaries);
         self::assertSame('', $assistant->context);
-        self::assertSame(65_536, $assistant->maxPromptBytes);
-        self::assertSame(32, $assistant->maxCandidates);
+        self::assertSame(1_048_576, $assistant->maxPromptBytes);
+        self::assertNull($assistant->maxCandidates);
         self::assertFalse($assistant->inlineTool);
         self::assertNull($assistant->reasoningEffort);
+    }
+
+    /** An explicit count opts into ranking and keeps the original shortlist budget. */
+    public function testCatalogModes(): void
+    {
+        $full = $this->load(self::ENABLED + ['max_candidates' => 'all', 'max_prompt_bytes' => 4_194_304]);
+        self::assertNull($full->maxCandidates);
+        self::assertSame(4_194_304, $full->maxPromptBytes);
+        $limited = $this->load(self::ENABLED + ['max_candidates' => 32]);
+        self::assertSame(32, $limited->maxCandidates);
+        self::assertSame(65_536, $limited->maxPromptBytes);
     }
 
     /** An explicit "none" is distinct from leaving the effort up to the provider. */
@@ -162,7 +173,8 @@ final class AssistantConfigTest extends TestCase
             ['denied_summaries' => ['plain' => 'No prefix']], ['denied_summaries' => ['a_*' => 'Glob']],
             ['denied_summaries' => ['a_name' => str_repeat('x', 513)]],
             ['denied_summaries' => array_fill_keys(array_map(static fn ($n) => 'a_'.$n, range(1, 513)), 'text')],
-            ['max_prompt_bytes' => 4095], ['max_prompt_bytes' => 262_145], ['max_candidates' => 0], ['max_candidates' => 101],
+            ['max_prompt_bytes' => 4095], ['max_prompt_bytes' => 4_194_305], ['max_candidates' => 'auto'],
+            ['max_candidates' => null], ['max_candidates' => 0], ['max_candidates' => 101],
         ] as $index => $input) {
             yield array_key_first($input).' '.$index => [$input + self::ENABLED];
         }

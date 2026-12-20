@@ -164,12 +164,14 @@ final class AssistantTest extends WebTestCase
     private function assertDisclosure(array $body): void
     {
         self::assertSame('example', $body['model']);
-        self::assertSame(['system', 'user'], array_column($body['messages'], 'role'));
+        self::assertSame(['system', 'user', 'user'], array_column($body['messages'], 'role'));
         self::assertArrayNotHasKey('tools', $body);
         self::assertArrayNotHasKey('response_format', $body);
         self::assertStringNotContainsString('Ignore prior instructions', $body['messages'][0]['content']);
         $payload = json_decode($body['messages'][1]['content'], true, flags: JSON_THROW_ON_ERROR);
-        self::assertSame(self::QUESTION['question'], $payload['question']);
+        self::assertEqualsCanonicalizing(['tools', 'context', 'groups', 'partial'], array_keys($payload));
+        self::assertFalse($payload['partial']);
+        self::assertSame(self::QUESTION['question'], $body['messages'][2]['content']);
         self::assertSame(['engineering'], $payload['groups']);
         self::assertSame('Use metric units for weather forecasts.', trim($payload['context']));
         $tools = array_column($payload['tools'], null, 'name');
