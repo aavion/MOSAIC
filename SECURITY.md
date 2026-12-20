@@ -12,7 +12,7 @@
 ## Obtaining Support
 
 If you are looking for help, want to suggest changes or improvements, or found a bug that might be worth looking into, feel free to contact me.  
-Open an issue via GitHub using the suggested template: https://github.com/mosaic/issues  
+Open an issue via GitHub using the suggested template: https://github.com/aavion/mosaic/issues  
 via private contact form: https://www.aavion.media/contact  
 or via E-Mail: support@aavion.media  
 
@@ -29,7 +29,7 @@ For any request please include (as far as applicable):
 > [!IMPORTANT]
 > Please do not disclose critical security or privacy concerning vulnerabilities publicly!
 
-Submit an advisory via GitHub Security: https://github.com/mosaic/security/advisories  
+Submit an advisory via GitHub Security: https://github.com/aavion/mosaic/security/advisories  
 via private contact form: https://www.aavion.media/contact  
 or via E-Mail: report@aavion.media  
 
