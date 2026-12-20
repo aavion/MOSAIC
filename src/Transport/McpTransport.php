@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transport;
+
+use App\Catalog\Catalog;
+use App\Gateway\Definitions;
+use App\Gateway\Gateway;
+use Mcp\Server\Server;
+use Mcp\Server\Transport\Http\Middleware\DnsRebindingProtectionMiddleware;
+use Mcp\Server\Transport\StreamableHttpTransport;
+use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
+use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+/** Serve Streamable HTTP through the SDK without server-side MCP sessions. */
+final readonly class McpTransport
+{
+    public function __construct(
+        private Gateway $gateway,
+        #[Autowire('%env(DEFAULT_URI)%')] private string $origin,
+    ) {
+    }
+
+    /** Accept local development hosts and the explicitly configured deployment host. */
+    public function respond(Request $request, Catalog $catalog): Response
+    {
+        $builder = Server::builder()->setServerInfo('MOSAIC', '0.1');
+        foreach (Definitions::all() as $tool) {
+            $builder->add($tool, new McpHandler($this->gateway, $catalog, $tool->name));
+        }
+
+        $psr = (new PsrHttpFactory())->createRequest($request)->withoutHeader('Authorization');
+        $hosts = ['127.0.0.1', 'localhost', '[::1]', (string) parse_url($this->origin, PHP_URL_HOST)];
+        $transport = new StreamableHttpTransport($psr, middleware: [
+            new DnsRebindingProtectionMiddleware(allowedHosts: $hosts),
+        ], maxBodyBytes: 262144);
+
+        return (new HttpFoundationFactory())->createResponse($builder->build()->run($transport));
+    }
+}

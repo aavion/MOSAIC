@@ -10,3 +10,12 @@
 /var/
 /vendor/
 ###< symfony/framework-bundle ###
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###
+
+# Local gateway settings and operator-generated inventories
+/config/mosaic.local.yaml
+/config/mosaic/

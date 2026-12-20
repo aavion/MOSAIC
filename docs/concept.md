@@ -2,7 +2,8 @@
 
 MOSAIC stands for MCP Orchestration Server for APIs, Integrations and Connections.
 This document defines the target behavior. The [implementation plan](implementation-plan.md)
-tracks delivery. The initial deployment is one Symfony application on one web server.
+tracks delivery. See the [configuration guide](configuration.md) for what works today.
+The initial deployment is one Symfony application on one web server.
 It needs writable local storage, with no database, worker, cron job or admin console.
 
 ## Client contract

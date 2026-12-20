@@ -4,66 +4,71 @@
 
 One gateway for many services. Five tools for your client.
 
-[Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
+[Configuration](docs/configuration.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
-> MOSAIC is in the design phase. This repository contains the Symfony skeleton.
-> The API and examples below describe the planned behavior.
+> Development preview. Local API keys, Streamable HTTP, MCP discovery,
+> declarative HTTP calls and an authenticated OpenAPI document are available.
+> The default installation accepts no credentials.
 
 ## Find a tool without loading the entire catalog
 
-Imagine connecting an assistant to a Git service, a file server and an internal
-API. Together they expose thousands of operations. MOSAIC keeps the client's
-initial tool list small. The assistant looks up only the contracts it needs.
+MOSAIC keeps MCP discovery small. Adding an upstream with a thousand operations
+still gives the client five tools. The assistant looks up only the contracts
+it needs.
 
 | Tool | What the client can do |
 | --- | --- |
-| `status` | Check identity and service availability |
+| `status` | Check identity, visible services and the last observed call outcome |
 | `list` | Browse services or search their tools |
-| `help` | Read instructions or inspect an operation's schema |
+| `help` | Read instructions, inspect a tool or request a service specification |
 | `call` | Run an operation with validated arguments |
-| `user` | Review activity and manage personal credentials |
+| `user` | Review the caller's profile and recent activity |
 
-For example, to open an issue the assistant would send three requests.
+For example, the [weather configuration](docs/examples/mosaic.yaml) exposes
+a forecast under the prefix `wt`. A client can send these arguments to the
+corresponding MCP tools.
 
 ```text
-list  {"search":"create issue"}
-help  {"tool":"gh_create_issue"}
-call  {"tool":"gh_create_issue","arguments":{"repository":"aavion/mosaic","title":"Document local setup"}}
+list  {"search":"forecast"}
+help  {"tool":"wt_forecast"}
+call  {"tool":"wt_forecast","arguments":{"city":"Berlin"}}
 ```
-
-The `gh` prefix identifies the connection. An optional sixth tool, `ask`,
-can suggest an operation or explain why access is restricted.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    MCP[MCP client] --> Gateway[MOSAIC]
-    API[OpenAPI client] --> Gateway
+    MCP[MCP client] -->|/mcp| Gateway[MOSAIC]
+    API[OpenAPI client] -->|/openapi.json| Gateway
     YAML[YAML configuration] --> Gateway
     Gateway --> Tools[MCP servers]
     Gateway --> HTTP[HTTP APIs]
-    Gateway --> Identity[Identity provider]
 ```
 
-- **Configure with files.** Render YAML with Ansible or maintain it by hand.
-  Discover upstream tools, select operations and compose workflows.
-- **Control access.** Apply group rules to services and tools. Keep personal
-  credentials separate for each user and connection.
-- **Run on one web server.** Refresh catalogs on demand and store persistent
-  data locally. The default installation needs no database or background worker.
+- **Configure with files.** Use YAML directly or render it with Ansible.
+  Export discovered MCP tool names for review in Semaphore.
+- **Control access.** Apply group rules to services and tools. Both transports
+  check the same permissions on every call.
+- **Run on one server.** Refresh catalogs on demand with Symfony Cache and
+  Lock. No database, worker or cron job is required.
 
-## Explore the skeleton
+## Try it locally
 
-The project targets PHP 8.4 or later and Symfony 8.2. With Composer installed,
-run these commands from the repository root to inspect the current application.
+Use PHP 8.4.1 or later, Composer 2 and the Symfony CLI.
 
 ```sh
 composer install
-php bin/console about
+php bin/console mosaic:validate
+php bin/phpunit
+symfony serve -d
 ```
 
-See the [implementation plan](docs/implementation-plan.md) for milestones and
-acceptance checks. Report vulnerabilities privately as described in the
-[security policy](SECURITY.md).
+Check `/healthz` and `/readyz` on the URL printed by the CLI. Follow the
+[configuration guide](docs/configuration.md) to create a local API key, add
+a service and inspect the resulting OpenAPI document.
+
+OAuth, LDAP, personal credentials, OpenAPI **import**, composed tools and
+the optional `ask` assistant are planned. See the [review notes](docs/review.md)
+for current limitations. Report vulnerabilities privately as described in
+the [security policy](SECURITY.md).

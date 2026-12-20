@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Configuration;
+
+use App\Configuration\ConfigLoader;
+use App\Configuration\InvalidConfiguration;
+use App\Configuration\YamlFiles;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Filesystem\Filesystem;
+
+/** Exercise real includes with an isolated cache and no live secrets. */
+final class ConfigLoaderTest extends TestCase
+{
+    private string $directory;
+    private ArrayAdapter $cache;
+    private ConfigLoader $loader;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $files = new Filesystem();
+        $files->mkdir($this->directory.'/mosaic');
+        $examples = __DIR__.'/../../docs/examples/';
+        $files->copy($examples.'mosaic.yaml', $this->directory.'/mosaic.yaml');
+        $files->copy($examples.'weather.yaml', $this->directory.'/mosaic/weather.yaml');
+        $this->cache = new ArrayAdapter();
+        $this->loader = new ConfigLoader(new YamlFiles($this->directory, $this->cache), 'mosaic.yaml');
+        $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
+    }
+
+    protected function tearDown(): void
+    {
+        (new Filesystem())->remove($this->directory);
+        unset($_SERVER['MOSAIC_ALEX_HASH']);
+    }
+
+    /** A rotated verifier must take effect even if all files are cached. */
+    public function testAuthenticationAndRotation(): void
+    {
+        $config = $this->loader->load();
+        $header = 'Bearer '.str_repeat('a', 40);
+        self::assertSame('alex', $config->authenticate($header)?->username);
+        self::assertNull($config->authenticate('Basic '.str_repeat('a', 40)));
+        $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('b', 40));
+        self::assertNull($this->loader->load()->authenticate($header));
+    }
+
+    /** A nested edit replaces only the changed file's cache entry. */
+    public function testSelectiveRefresh(): void
+    {
+        $path = $this->directory.'/mosaic/weather.yaml';
+        $original = file_get_contents($path);
+        file_put_contents($path, "tools: [{file: shared.yaml}]");
+        file_put_contents($this->directory.'/shared.yaml', $original);
+        self::assertArrayHasKey('wt_forecast', $this->loader->load()->connections['weather']->tools);
+        self::assertCount(3, $this->cache->getValues());
+        file_put_contents($this->directory.'/shared.yaml', str_replace('forecast', 'rainfall', $original));
+        $tools = $this->loader->load()->connections['weather']->tools;
+        self::assertArrayHasKey('wt_rainfall', $tools);
+        self::assertArrayNotHasKey('wt_forecast', $tools);
+        self::assertCount(4, $this->cache->getValues());
+
+        file_put_contents($this->directory.'/shared.yaml', $original."    policy: typo\n");
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('shared.yaml');
+        $this->loader->load();
+    }
+
+    /** Invalid files must never silently become permissive. */
+    #[DataProvider('invalidFiles')]
+    public function testInvalidConfig(string $yaml): void
+    {
+        file_put_contents($this->directory.'/mosaic.yaml', $yaml);
+        $this->expectException(InvalidConfiguration::class);
+        $this->loader->load();
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidFiles(): iterable
+    {
+        yield 'unknown key' => ['settings: {polciy: permit}'];
+        yield 'wrong structure' => ['connections: {}'];
+        yield 'cycle' => ['users: [{file: mosaic.yaml}]'];
+        yield 'traversal' => ['users: [{file: ../outside.yaml}]'];
+        yield 'plaintext' => ["users: [{id: a, username: alex, token_hash: plaintext}]"];
+        $tool = '{name: one, description: One, method: GET, path: /one}';
+        $base = 'prefix: git, type: http, name: Git, server: https://git.example.org';
+        yield 'duplicate prefix' => ["connections: [{id: a, $base, tools: [$tool]}, {id: b, $base, tools: [$tool]}]"];
+        yield 'duplicate tool' => ["connections: [{id: a, $base, tools: [$tool, $tool]}]"];
+        yield 'untrusted path' => ["connections: [{id: a, $base, tools: [".str_replace('/one', '//host', $tool).']}]'];
+    }
+}

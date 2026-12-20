@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Catalog;
+
+use App\Access\Principal;
+use App\Configuration\GatewayConfig;
+use App\Discovery\Discovery;
+use App\Gateway\ToolFailure;
+
+/** Build a caller's view lazily. Listing services never contacts an upstream. */
+final class Catalog
+{
+    /** @var array<string, array{id: string, name: string, prefix: string}> */
+    public readonly array $services;
+    /** @var list<string> */
+    public readonly array $instructions;
+    /** @var array<string, array<string, Entry>> */
+    private array $loaded = [];
+    /** @var array<string, string> Errors encountered during a cross-service search. */
+    private array $unavailable = [];
+
+    public function __construct(
+        public readonly Principal $caller,
+        private readonly GatewayConfig $config,
+        private readonly Discovery $discovery,
+    ) {
+        $services = [];
+        foreach ($config->connections as $service) {
+            $visible = $service->discovery?->visible($caller, $service->policy, $config->default)
+                ?? (bool) $this->load($service);
+            if ($visible) {
+                $services[$service->id] = ['id' => $service->id, 'name' => $service->name, 'prefix' => $service->prefix];
+            }
+        }
+        $this->services = $services;
+        $this->instructions = $config->help;
+    }
+
+    /** Retrieve only a connection that is already visible to this caller. */
+    public function service(string $id): Connection
+    {
+        if (!isset($this->services[$id])) {
+            throw new ToolFailure('unknown_service', 404);
+        }
+
+        return $this->config->connections[$id];
+    }
+
+    /** Provide the same answer for a missing tool and one that cannot be disclosed. */
+    public function lookup(string $name): Entry
+    {
+        [$prefix, $remoteName] = array_pad(explode('_', $name, 2), 2, '');
+        foreach ($this->services as $service) {
+            if ($prefix === $service['prefix']) {
+                $target = $this->config->connections[$service['id']];
+                if ($target->discovery) {
+                    $rule = $target->discovery->select($remoteName);
+                    if (null === $rule || !$target->policy->decide($this->caller, $this->config->default, $rule)->visible()) {
+                        throw new ToolFailure('unknown_tool', 404);
+                    }
+                }
+                $tools = $this->load($target);
+
+                return $tools[$name] ?? throw new ToolFailure('unknown_tool', 404);
+            }
+        }
+
+        throw new ToolFailure('unknown_tool', 404);
+    }
+
+    /** A single service reports errors directly. Cross-service requests keep healthy results. */
+    public function entries(?string $service = null): iterable
+    {
+        if (null !== $service && !isset($this->services[$service])) {
+            throw new ToolFailure('unknown_service', 404);
+        }
+        foreach ($this->services as $item) {
+            if (null !== $service && $item['id'] !== $service) {
+                continue;
+            }
+            try {
+                yield from $this->load($this->config->connections[$item['id']]);
+            } catch (ToolFailure $error) {
+                if (null !== $service) {
+                    throw $error;
+                }
+                $this->unavailable[$item['id']] = $error->getMessage();
+            }
+        }
+    }
+
+    /** @return array<string, string> */
+    public function failures(): array
+    {
+        return $this->unavailable;
+    }
+
+    /** Search only the visible catalog and return one page of safe projections. */
+    public function page(array $options): array
+    {
+        $service = $options['service'] ?? null;
+        $search = $options['search'] ?? null;
+        $offset = $options['offset'] ?? 0;
+        $limit = $options['limit'] ?? 25;
+        if (null === $service && null === $search) {
+            return ['total' => count($this->services), 'items' => array_slice(array_values($this->services), $offset, $limit)];
+        }
+        $items = [];
+        $total = 0;
+        foreach ($this->entries($service) as $entry) {
+            $op = $entry->operation;
+            if (null !== $search && false === mb_stripos($op->name.' '.$op->description, $search)) {
+                continue;
+            }
+            if ($total++ >= $offset && count($items) < $limit) {
+                $items[] = $entry->describe($options['detail'] ?? 'compact');
+            }
+        }
+
+        return ['total' => $total, 'items' => $items, 'unavailable' => (object) $this->unavailable];
+    }
+
+    /** Never cache permission decisions across requests. */
+    private function load(Connection $service): array
+    {
+        if (isset($this->loaded[$service->id])) {
+            return $this->loaded[$service->id];
+        }
+        $tools = $service->discovery ? $this->discovery->operations($service, $this->caller) : $service->tools;
+        $entries = [];
+        foreach ($tools as $tool) {
+            $access = $service->policy->decide($this->caller, $this->config->default, $tool->policy);
+            if ($access->visible()) {
+                $entries[$tool->name] = new Entry($service, $tool, $access);
+            }
+        }
+
+        return $this->loaded[$service->id] = $entries;
+    }
+}

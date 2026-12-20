@@ -5,14 +5,17 @@ Complete phases in order unless the stated dependency allows independent work.
 Mark a phase complete only after its acceptance checks pass. Record the test
 command and any remaining limitations in the change description.
 
+See [the working preview](configuration.md) and [review notes](review.md).
+Checked items passed local checks. The notes describe the supported subset.
+
 ## 1. Establish the development baseline
 
-- [ ] Verify PHP, Composer, installed Symfony components and recipes. Add a
+- [x] Verify PHP, Composer, installed Symfony components and recipes. Add a
   compatible test runner and CI checks for tests, configuration and container lint.
-- [ ] Evaluate maintained MCP, OpenAPI, JSON Schema and OAuth libraries against
+- [x] Evaluate maintained MCP, OpenAPI, JSON Schema and OAuth libraries against
   the required features. Check PHP compatibility, maintenance, licensing,
   transitive dependencies and support for file storage. Record chosen versions.
-- [ ] Build local fixtures for a paginated MCP server, an OpenAPI service and
+- [x] Build local fixtures for a paginated MCP server, an OpenAPI service and
   an identity provider. Use synthetic data and fake time.
 
 **Exit check** A clean checkout runs the baseline checks offline after dependency
@@ -20,11 +23,11 @@ installation. Record any gap that prevents using a maintained protocol library.
 
 ## 2. Load configuration and resolve access
 
-- [ ] Define the YAML schema, defaults, environment references and file inclusion
+- [x] Define the YAML schema, defaults, environment references and file inclusion
   rules. Add `mosaic:validate` with file and field diagnostics.
-- [ ] Build the qualified name registry, normalized contracts and policy evaluator.
+- [x] Build the qualified name registry, normalized contracts and policy evaluator.
   Implement local API-key authentication and isolated caller identities.
-- [ ] Version configuration sections and dependent cache entries. Validate
+- [x] Version configuration sections and dependent cache entries. Validate
   changes on the next request without clearing unrelated entries.
 
 **Exit check** Table-driven tests cover inheritance, conflicting groups,
@@ -34,11 +37,11 @@ policy must block execution even with a warm cache.
 
 ## 3. Deliver one complete MCP request path
 
-- [ ] Connect one declarative HTTP tool to Streamable HTTP. Implement
+- [x] Connect one declarative HTTP tool to Streamable HTTP. Implement
   initialization, tool discovery, schema validation and protocol errors.
-- [ ] Implement `status`, `list`, `help`, `call` and `user` with local profile
+- [x] Implement `status`, `list`, `help`, `call` and `user` with local profile
   and activity data. Add pagination, search, safe logs and health endpoints.
-- [ ] Bound network targets, redirects, timeouts, response sizes and call rates.
+- [x] Bound network targets, redirects, timeouts, response sizes and call rates.
   Map errors without exposing credentials or upstream request bodies.
 
 **Exit check** An authenticated test client discovers exactly five tools,
@@ -47,11 +50,12 @@ upstream requests. Test malformed input and a failing service.
 
 ## 4. Add upstream discovery and operator tooling
 
-- [ ] Implement MCP pagination and OpenAPI JSON/YAML import. Add filtering,
-  file overrides, shared and personal scopes, manual refresh and lazy expiry.
-- [ ] Use per-catalog locks, atomic publication and bounded stale results.
+- [x] Implement MCP pagination, filtering, selector files, shared and personal
+  scopes, manual refresh and lazy expiry for supported input contracts.
+- [ ] Import OpenAPI JSON/YAML and extend the supported schema set.
+- [x] Use per-catalog locks, atomic publication and bounded stale results.
   Separate data freshness from authorization freshness.
-- [ ] Add `mosaic:discover [service] --format=yaml`, JSON export, `--diff`
+- [x] Add `mosaic:discover [service] --user=ID --format=yaml`, JSON export, `--diff`
   and a dry run. Sort output deterministically for Semaphore and redact secrets.
 
 **Exit check** Reimport exported YAML through `mosaic:validate`. Simulate two
@@ -60,8 +64,9 @@ revoked credential. Verify zero interval and service isolation.
 
 ## 5. Expose OpenAPI and composed tools
 
-- [ ] Generate authenticated `/openapi.json` and HTTP operations from the same
-  registry as MCP. Validate the output using an independent parser.
+- [x] Generate authenticated `/openapi.json` and HTTP operations from the same
+  registry as MCP. Validate the output using an independent parser. This
+  part was delivered with service help in phase 3.
 - [ ] Add virtual connections, root publication, typed step mappings, conditions,
   limits and explicit partial failure results.
 

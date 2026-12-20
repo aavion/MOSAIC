@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Discovery;
+
+use App\Catalog\Connection;
+use App\Catalog\Entry;
+use App\Gateway\ToolFailure;
+use Mcp\Client\Client;
+use Mcp\Client\Transport\HttpTransport;
+use Mcp\Client\Transport\ReconnectPolicy;
+use Mcp\Schema\Enum\ProtocolVersion;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpClient\Psr18Client;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/** One bounded SDK connection per discovery or call. No client headers are forwarded. */
+final readonly class McpUpstream
+{
+    public function __construct(
+        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $http,
+    ) {
+    }
+
+    /** Fetch all pages before allowing publication of the snapshot. */
+    public function discover(Connection $service): array
+    {
+        return $this->connected($service, function (Client $client) use ($service) {
+            $cursor = null;
+            $catalog = new RemoteTools();
+            $seen = [];
+            $deadline = hrtime(true) + 10_000_000_000;
+            do {
+                $page = $client->listTools($cursor);
+                foreach ($page->tools as $tool) {
+                    $catalog->add($tool, $service->bearer);
+                }
+                $cursor = $page->nextCursor;
+                if (null === $cursor) {
+                    break;
+                }
+                if (isset($seen[$cursor]) || count($seen) >= 100 || hrtime(true) > $deadline) {
+                    throw new ToolFailure('discovery_limit', 503);
+                }
+                $seen[$cursor] = true;
+            } while (true);
+
+            return $catalog->sorted();
+        });
+    }
+
+    /** Send the original remote name once. Never expose a raw protocol error. */
+    public function execute(Entry $entry, \stdClass $input): array
+    {
+        return $this->connected($entry->service, function (Client $client) use ($entry, $input) {
+            $response = $client->callTool($entry->operation->upstreamName, (array) $input);
+            if ($response->isError) {
+                throw new ToolFailure('upstream_rejected', 502);
+            }
+            $result = $response->hasStructuredContent() ? $response->structuredContent : $response->content;
+
+            return $entry->service->response($result);
+        });
+    }
+
+    /** Use handshake-era Streamable HTTP for upstream interoperability. */
+    private function connected(Connection $service, callable $action): array
+    {
+        $client = Client::builder()->setClientInfo('MOSAIC', '0.1')
+            ->setProtocolVersion(ProtocolVersion::V2025_11_25)
+            ->setMaxRetries(0)->setInitTimeout(5)->setRequestTimeout(10)->build();
+        $transport = new HttpTransport(
+            $service->server,
+            headers: null !== $service->bearer ? ['Authorization' => 'Bearer '.$service->bearer] : [],
+            httpClient: new Psr18Client($this->http->withOptions(['timeout' => 5, 'max_duration' => 10])),
+            reconnectPolicy: new ReconnectPolicy(maxAttempts: 0),
+            maxSseBufferBytes: 1_048_576,
+            maxResponseBodyBytes: 1_048_576,
+        );
+        try {
+            $client->connect($transport);
+
+            return $action($client);
+        } catch (ToolFailure $error) {
+            throw $error;
+        } catch (\Exception) {
+            throw new ToolFailure('upstream_failure', 502);
+        } finally {
+            $client->disconnect();
+        }
+    }
+}
