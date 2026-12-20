@@ -1,0 +1,242 @@
+# MOSAIC design
+
+MOSAIC stands for MCP Orchestration Server for APIs, Integrations and Connections.
+This document defines the target behavior. The [implementation plan](implementation-plan.md)
+tracks delivery. The initial deployment is one Symfony application on one web server.
+It needs writable local storage, with no database, worker, cron job or admin console.
+
+## Client contract
+
+MOSAIC exposes Streamable HTTP at `/mcp`. MCP discovery returns five stable tools.
+The upstream catalog can grow without increasing the number of registered tools.
+
+| Tool | Inputs and result |
+| --- | --- |
+| `status` | Return gateway health, the caller's safe profile fields, last use and visible service availability. Show credential presence only. |
+| `list` | List services by default. Accept `service` for tools or `search` across accessible services. Support `limit`, `offset` and `compact`, `summary` or `full` detail. |
+| `help` | Return machine-readable instructions by default. Accept either `service` for a filtered OpenAPI document or `tool` for one input and output contract. |
+| `call` | Accept a qualified `tool` and an `arguments` object. Authorize, validate and execute once. |
+| `user` | Show the caller's profile, recent sanitized activity and credential status. Start credential entry or revoke a personal credential. |
+
+Enable `ask(question)` explicitly as a sixth tool. Operators can also publish
+selected custom tools at the root. Publishing never bypasses authorization.
+
+For example, a client searches for "issue", inspects `help` with
+`{"tool":"gh_create_issue"}`, then sends the following arguments to `call`.
+
+```json
+{
+  "tool": "gh_create_issue",
+  "arguments": {"repository": "aavion/mosaic", "title": "Document local setup"}
+}
+```
+
+Authenticated OpenAPI clients fetch `/openapi.json`. Generate paths for the
+gateway operations and callable tools from the same catalog used by MCP.
+Keep personalized documents private and out of shared HTTP caches. Return held
+tools as informational entries in list and help only. Recheck access on every
+invocation, even if a client retained an older document.
+
+## Configuration and catalog
+
+Ansible or Semaphore renders Jinja templates before deployment. MOSAIC reads
+plain YAML from `config/mosaic.yaml` and referenced files under `config/`.
+Keep runtime settings separate from Symfony container configuration.
+The following example defines the target syntax.
+
+```yaml
+settings:
+  policy: deny
+  storage:
+    driver: filesystem
+  ask:
+    enabled: false
+    context_file: mosaic/assistant.md
+
+users:
+  - id: local-alex
+    username: alex
+    token_hash: '%env(ALEX_API_KEY_HASH)%'
+    groups: [developers]
+
+connections:
+  - id: git
+    name: Git service
+    prefix: gh
+    server: https://git.example.org/mcp
+    type: mcp
+    permit: [developers]
+    deny: [guests]
+    policy: hold
+    auth:
+      type: bearer
+      providers:
+        - {type: claim, claim: git_token}
+        - {type: exchange, audience: git}
+        - {type: personal}
+    discovery:
+      scope: personal
+      interval: 60
+    tools:
+      - file: mosaic/git-tools.yaml
+
+help:
+  - file: mosaic/instructions.yaml
+```
+
+A tool file contains a `tools` list. Include files recursively, resolve paths
+relative to the configuration root and reject cycles, path escapes, unknown
+keys and duplicate names. Validate all references before activation. Resolve
+only explicitly supported environment references. Keep secrets outside Git.
+
+Each connection has a stable ID and a unique one to four character lowercase
+alphanumeric prefix. Join prefix and tool name with an underscore. Index the
+full name and retain the original upstream operation ID. Reject collisions
+after normalization, including reserved gateway names. Root tools declare
+their own prefix and use the same registry.
+
+| Connection type | Source of operations |
+| --- | --- |
+| `mcp` | Paginated MCP tool discovery over Streamable HTTP |
+| `openapi` | Operations from JSON or YAML specifications |
+| `http` | Explicit method, path, parameter mappings and schemas |
+| `virtual` | Declarative sequences of qualified calls |
+| `stdio` | Optional local MCP process with fixed operator-defined command and arguments |
+
+Normalize each operation into its name, source, description, schemas, annotations,
+policy and execution mapping. Preserve schema constraints or report an unsupported
+operation. Treat upstream descriptions as untrusted data. Only operators choose
+destinations, authentication headers and executable commands.
+
+## Access decisions
+
+Evaluate service and tool rules for the current caller. Missing policies inherit
+from the nearest parent. The global default is `deny`. These rules apply to
+manual tools, discoveries, root tools and every workflow step.
+
+1. An explicit `hidden` restriction on either level suppresses all disclosure.
+2. A matching group in any `deny` list vetoes access. Each nonempty `permit`
+   list requires at least one match. A failed requirement denies access.
+3. A matching explicit grant allows access subject to those restrictions.
+   With no grant, apply the nearest fallback policy. A child fallback cannot
+   override a failed group check.
+4. An explicit `state: hold` on a service or tool caps otherwise permitted
+   access at hold. A fallback of `hold` only applies when no grant resolves access.
+
+| Result | List and help | Assistant | Execute |
+| --- | --- | --- | --- |
+| `permit` | Visible | Full contract | Yes |
+| `hold` | Visible with reason | Contract and reason | No |
+| `deny` | Omitted | Approved summary and refusal reason | No |
+| `hidden` | Omitted | Omitted | No |
+
+For example, in the sample configuration, a developer passes the service
+grant even for a newly discovered tool. A guest who is also a developer is
+denied. To require review of every new operation, use an explicit tool
+allowlist or apply `state: hold` to new entries until approved.
+
+## Discovery and refresh
+
+When tools are omitted or empty, discover all supported operations on first
+use. A nonempty list selects explicit names, file entries or glob matches
+such as `get_*`. Fetch missing schemas as needed. Apply all matching group
+restrictions and reject ambiguous overrides. Discovery never changes YAML.
+An interval in minutes controls refresh. Zero disables periodic refresh after
+initial discovery. Operators can always request a manual refresh.
+
+Use `personal` scope by default. Partition discovery by service, principal and
+effective authorization context, including credential version. Allow `shared`
+only for a common service identity with a user-independent catalog. Always
+apply caller policy after retrieval.
+
+- On expiry, one request takes a lock for that catalog and refreshes it.
+  Other requests may read the last valid snapshot within a bounded grace period.
+- On a cold miss, the lock holder fetches synchronously. Without a usable
+  snapshot, concurrent requests receive HTTP 503 with `Retry-After` or a
+  retryable MCP error. Reserve 429 for rate limits.
+- Publish complete snapshots atomically. Isolate timeouts and failures by
+  service. Never reuse stale authorization or replay a failed mutation.
+
+Read configuration changes on the next request. Fingerprint normalized
+sections and their transitive file dependencies. Include the relevant versions
+in cache keys and expire superseded entries. Keep a consistent configuration
+snapshot for one request. Reject invalid changes in the affected scope and
+fail closed if policy or identity configuration cannot be validated.
+
+| Change | Recompute |
+| --- | --- |
+| Service endpoint or discovery identity | That service's catalog and dependent views |
+| Tool file or workflow mapping | Referencing definitions and derived contracts |
+| Group rule or local account | Affected access decisions and personalized views |
+| Help file or assistant context | Corresponding text or prompt only |
+
+No container rebuild or global cache clear is required for gateway YAML.
+
+## Identity and credentials
+
+MOSAIC serves as the OAuth authorization server for clients and protects its
+own resource endpoint. Support authorization code with PKCE, dynamic client
+registration (DCR), discovery metadata, explicit consent per client, exact
+redirect URI checks, expiration, revocation and rotating refresh tokens.
+Bind opaque access tokens to the client, principal, scopes and gateway resource.
+Use maintained protocol libraries. Follow the [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization)
+and [security guidance](https://modelcontextprotocol.io/specification/latest/basic/security_best_practices).
+
+Delegate login to an external OIDC provider such as Authentik. An OAuth-only
+provider requires a configured identity endpoint and stable subject mapping.
+LDAP over TLS is an alternative login source. Configured API keys provide
+direct bearer access. Namespace identities by issuer and subject or by local
+provider and immutable ID. Never key ownership by display name.
+
+Keep usernames, groups and claims from external sources in a short-lived cache.
+Refresh them from the identity source on expiry. Require login again if fresh
+claims cannot be obtained. A cached catalog never grants access.
+
+Resolve credentials in configured order per service. The default sequence is
+a dedicated claim or LDAP attribute, [token exchange](https://www.rfc-editor.org/rfc/rfc8693.html)
+for the target service, then personal credentials. Operators can select
+separately issued upstream access tokens or explicitly scoped service accounts.
+Only advance on missing credentials or an unsupported mechanism. Stop on
+access denial. Never forward a gateway bearer token or share IdP signing keys.
+
+Support bearer, token, basic login, custom header and anonymous connections.
+If personal credentials are needed, `user` starts a short-lived, single-use
+HTTPS form bound to the authenticated owner and service. Keep secrets out of
+chat, URLs, logs, traces and tool responses. Support replacement and deletion.
+The only browser pages are for authentication, consent and credential entry.
+
+## Workflows and assistant
+
+Root tools and virtual services use the same execution path. A workflow declares
+ordered steps with unique IDs, qualified tool names, typed input references
+such as `{input.username}` and prior results such as `{account.result.id}`.
+Allow bounded conditions without arbitrary code. Reject cycles and limit depth,
+steps, duration and response size. Stop on failure by default and report completed
+steps without implying rollback. Check permissions before each side effect.
+
+`ask` calls one configured model endpoint, for example through LiteLLM or
+OpenWebUI. Include the question, approved group claims, optional text or
+Markdown context and policy-filtered contracts. Include denied summaries in
+search so the assistant can distinguish missing access from a missing tool.
+For large catalogs, shortlist candidates locally before sending full schemas.
+Allowlist fields sent to the model. Never send secrets. The assistant can
+recommend tools and explain access, but cannot invoke tools or change policy.
+Validate recommendations against the caller's disclosure rules.
+
+## Operations and storage
+
+Keep encrypted personal credentials under `var/data/`, scoped by principal
+and service. Keep encryption keys outside that directory. Use authenticated
+encryption, restrictive file permissions, locks and atomic writes. Persist
+OAuth registrations, grants and token verifiers separately from disposable
+cache data. Retain only required identifiers and expiry metadata. Protect
+recoverable upstream secrets at rest. Back up persistent data and keys separately.
+
+Use Symfony logging for sanitized audit events with request ID, pseudonymous
+principal ID, operation, outcome and duration. Keep last use and recent activity
+in a bounded per-user cache. Expose minimal liveness at `/healthz` and local
+readiness at `/readyz`. An unavailable upstream only degrades that service.
+
+A future database backend may replace local persistence. Multiple instances
+also require shared cache, locks, key material and consistent configuration.
+Keep these dependencies optional for single-server installations.

@@ -4,6 +4,65 @@ This is a Symfony application. `composer.json` gives the versions of Symfony and
 PHP. `symfony.lock` lists the recipes that ran. Check both before you assume
 that a package is installed.
 
+## MOSAIC guardrails
+
+Read [the design](docs/concept.md) and the relevant
+[implementation phase](docs/implementation-plan.md) before changing behavior.
+These documents describe the target. Check the code for current capabilities.
+Update the design, examples and tests together when a contract changes.
+Keep the README honest about what users can run.
+
+### Module boundaries and size
+
+- Organize code by responsibility, such as configuration, catalog, access,
+  credentials, execution and transport. Keep controllers and commands thin.
+  MCP, HTTP, workflows and CLI must reuse the same domain rules.
+- Keep one primary type per file. Aim for at most 200 lines per handwritten
+  source file and 30 lines per callable. Treat these as review prompts.
+  Split by responsibility when a unit becomes hard to read. Avoid forwarding
+  classes and fragmented methods that only satisfy a line count.
+- Use explicit types and constructor injection. Avoid global state, service
+  location, generic managers and speculative extension points.
+- Give each handwritten class, interface, trait, enum and callable a concise
+  contract. Use PHPDoc for named symbols and a nearby comment for nontrivial
+  closures. Describe purpose, constraints, side effects, ownership, failure
+  modes and array shapes where relevant. Document shared behavior once on
+  the interface. Inherit it unless an implementation adds constraints.
+  Skip redundant type tags, trivial accessors and self-explanatory callbacks.
+
+### Dependency choices
+
+- Check installed Symfony components and maintained packages before building
+  infrastructure. Prefer maintained implementations of protocols, validation,
+  cryptography, caching and locking. Use their APIs directly when they fit.
+- Compare compatibility, security support, update cadence, license and runtime
+  cost. Explain new production dependencies and commit the relevant lockfiles.
+  Keep optional adapters out of the default installation where practical.
+- Add an adapter only for a real boundary, such as normalizing upstream
+  contracts or isolating persistent storage. Avoid wrappers that mirror a
+  vendor API. Never implement cryptographic primitives or OAuth flows by hand.
+
+### Invariants to test
+
+- Use one registry and policy evaluator across all entry points. Recheck
+  access on every call and workflow step. Discovery and model output cannot
+  grant access. Test permit, hold, deny and hidden for every new surface.
+- Scope all private data to a stable principal and service. Keep external
+  claims short-lived. Never log credentials, authorization headers, raw
+  claims or personal input. Use synthetic secrets in fixtures.
+- Keep authentication to MOSAIC separate from upstream credentials. Never
+  forward client tokens or fall back to higher privileges after refusal.
+- Treat files, remote schemas and model output as data. Constrain paths,
+  outbound destinations, redirects and process arguments. Bound recursion,
+  request duration and payload size. Never evaluate templates as PHP.
+- Preserve single-server operation without a database, worker or cron job.
+  Keep gateway YAML reloadable at runtime. Test affected and unaffected
+  cache entries, including permission changes and concurrent refreshes.
+- Test the changed behavior and at least one failure path. For public contract
+  changes, compare MCP and OpenAPI results. Run available checks and report
+  skipped checks with reasons. Never mark planned features complete on the
+  strength of documentation alone.
+
 ## Installing packages
 
 Before writing infrastructure code or adding a third-party library, check

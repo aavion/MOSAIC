@@ -1,0 +1,118 @@
+# MOSAIC implementation plan
+
+Start from the Symfony skeleton. Follow the [design](concept.md) for behavior.
+Complete phases in order unless the stated dependency allows independent work.
+Mark a phase complete only after its acceptance checks pass. Record the test
+command and any remaining limitations in the change description.
+
+## 1. Establish the development baseline
+
+- [ ] Verify PHP, Composer, installed Symfony components and recipes. Add a
+  compatible test runner and CI checks for tests, configuration and container lint.
+- [ ] Evaluate maintained MCP, OpenAPI, JSON Schema and OAuth libraries against
+  the required features. Check PHP compatibility, maintenance, licensing,
+  transitive dependencies and support for file storage. Record chosen versions.
+- [ ] Build local fixtures for a paginated MCP server, an OpenAPI service and
+  an identity provider. Use synthetic data and fake time.
+
+**Exit check** A clean checkout runs the baseline checks offline after dependency
+installation. Record any gap that prevents using a maintained protocol library.
+
+## 2. Load configuration and resolve access
+
+- [ ] Define the YAML schema, defaults, environment references and file inclusion
+  rules. Add `mosaic:validate` with file and field diagnostics.
+- [ ] Build the qualified name registry, normalized contracts and policy evaluator.
+  Implement local API-key authentication and isolated caller identities.
+- [ ] Version configuration sections and dependent cache entries. Validate
+  changes on the next request without clearing unrelated entries.
+
+**Exit check** Table-driven tests cover inheritance, conflicting groups,
+fallbacks, forced holds and hidden entries. Reject traversal, cycles and name
+collisions. Edit one shared file and verify only its consumers change. Invalid
+policy must block execution even with a warm cache.
+
+## 3. Deliver one complete MCP request path
+
+- [ ] Connect one declarative HTTP tool to Streamable HTTP. Implement
+  initialization, tool discovery, schema validation and protocol errors.
+- [ ] Implement `status`, `list`, `help`, `call` and `user` with local profile
+  and activity data. Add pagination, search, safe logs and health endpoints.
+- [ ] Bound network targets, redirects, timeouts, response sizes and call rates.
+  Map errors without exposing credentials or upstream request bodies.
+
+**Exit check** An authenticated test client discovers exactly five tools,
+finds a fixture operation and calls it once. A denied direct call makes zero
+upstream requests. Test malformed input and a failing service.
+
+## 4. Add upstream discovery and operator tooling
+
+- [ ] Implement MCP pagination and OpenAPI JSON/YAML import. Add filtering,
+  file overrides, shared and personal scopes, manual refresh and lazy expiry.
+- [ ] Use per-catalog locks, atomic publication and bounded stale results.
+  Separate data freshness from authorization freshness.
+- [ ] Add `mosaic:discover [service] --format=yaml`, JSON export, `--diff`
+  and a dry run. Sort output deterministically for Semaphore and redact secrets.
+
+**Exit check** Reimport exported YAML through `mosaic:validate`. Simulate two
+users, concurrent cold starts, expiry, partial pagination failure and a
+revoked credential. Verify zero interval and service isolation.
+
+## 5. Expose OpenAPI and composed tools
+
+- [ ] Generate authenticated `/openapi.json` and HTTP operations from the same
+  registry as MCP. Validate the output using an independent parser.
+- [ ] Add virtual connections, root publication, typed step mappings, conditions,
+  limits and explicit partial failure results.
+
+**Exit check** Compare both transports for two principals. A held tool is
+documented but cannot run. A saved URL fails after revocation. Test cycles,
+a denied second step and a failed mutation without automatic replay.
+
+## 6. Complete authentication and personal credentials
+
+- [ ] Implement file persistence, encryption, key rotation, revocation and
+  expiry cleanup on requests. Test recovery from interrupted writes.
+- [ ] Integrate OAuth metadata, DCR, authorization code with PKCE, consent,
+  opaque tokens and refresh rotation. Add OIDC login, provider-specific
+  identity mapping where needed and LDAP over TLS.
+- [ ] Implement ordered upstream credential resolution, exchange, custom
+  headers, single-use credential entry and owner-only replacement or deletion.
+
+**Exit check** Run a complete login and refresh against fixtures, then verify
+interoperability with Authentik in a test deployment. Reject wrong audience,
+redirect mismatch, code reuse, expired links and cross-user writes. Check that
+a 403 never triggers fallback and secrets never reach logs or response bodies.
+
+## 7. Add the optional assistant
+
+- [ ] Implement a disabled-by-default model integration with an explicit data
+  allowlist, group mapping, Markdown context and a prompt size budget.
+- [ ] Add local candidate search and validate structured recommendations.
+
+**Exit check** Capture the outgoing request to a fake model. Distinguish a
+denied tool from an unknown one. Hidden tools and secrets stay absent.
+A malicious description cannot trigger a call. Disabling the feature removes
+`ask` from both interfaces.
+
+## 8. Prepare the first release
+
+- [ ] Add `mosaic:doctor` and document installation, file permissions, backup,
+  key recovery, configuration validation and atomic deployment with Semaphore.
+- [ ] Run end-to-end checks with an MCP client and an OpenAPI client. Measure
+  cold and warm discovery with at least 1,000 tools. Record latency, memory
+  and upstream request counts before tuning.
+- [ ] Review security reporting links, license metadata, supported versions
+  and migration notes. Replace preview instructions with tested examples.
+
+**Exit check** A fresh single-server installation works without a database,
+worker or cron job. Restart it, restore a backup and change one YAML file.
+Verify credential recovery, cache isolation and updated permissions.
+
+## Optional extensions after the first release
+
+- [ ] Add isolated stdio processes only on hosts that permit subprocesses.
+  Test fixed command arguments, process cleanup and environment isolation.
+- [ ] Add an optional database backend against the same persistence tests.
+  Verify shared locks, cache and one-time actions across two instances before
+  documenting multi-instance support.
