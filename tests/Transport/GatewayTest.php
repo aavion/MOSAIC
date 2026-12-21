@@ -80,6 +80,18 @@ final class GatewayTest extends WebTestCase
         self::assertSame(1, $this->upstream->getRequestsCount());
     }
 
+    /** Whole JSON numbers select the same page across transports. Huge offsets stay past the last item. */
+    public function testPageNumbers(): void
+    {
+        $page = $this->tool('list', ['limit' => 1.0, 'offset' => 0.0]);
+        self::assertSame('weather', $page['items'][0]['id']);
+        $this->client->jsonRequest('POST', '/api/list', ['limit' => 1.0, 'offset' => 1e20]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], json_decode($this->client->getResponse()->getContent(), true)['items']);
+        $this->client->jsonRequest('POST', '/api/list', ['limit' => 1.5]);
+        self::assertResponseStatusCodeSame(400);
+    }
+
     /** Compare visible contracts, including held and undisclosed operations. */
     public function testOpenApiAndAccess(): void
     {

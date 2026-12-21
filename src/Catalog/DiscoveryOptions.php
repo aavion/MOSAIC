@@ -13,9 +13,13 @@ use App\Gateway\ToolFailure;
 /** Selection rules are applied after loading the raw catalog, including cache hits. */
 final readonly class DiscoveryOptions
 {
+    /** @var array<string, Policy> Only wildcard rules require a scan for each upstream name. */
+    private array $patterns;
+
     /** @param array<string, Policy> $selectors Exact names or simple glob patterns. */
     public function __construct(public int $minutes, public bool $shared, private array $selectors)
     {
+        $this->patterns = array_filter($selectors, static fn ($name) => false !== strpbrk((string) $name, '*?'), ARRAY_FILTER_USE_KEY);
     }
 
     /** Reject repeated selectors before any network request. */
@@ -30,7 +34,7 @@ final readonly class DiscoveryOptions
             $selectors[$pattern] = Policy::fromConfig($tool);
         }
 
-        return new self($node->discovery->interval ?? 60, 'shared' === ($node->discovery->scope ?? 'personal'), $selectors);
+        return new self((int) ($node->discovery->interval ?? 60), 'shared' === ($node->discovery->scope ?? 'personal'), $selectors);
     }
 
     /** Skip the remote request if no selector can disclose any operation. */
@@ -58,6 +62,17 @@ final readonly class DiscoveryOptions
         }
     }
 
+    /** Reject new overlaps before allowing a refresh to replace the last usable snapshot. */
+    public function checkListing(array $tools): void
+    {
+        if (!$this->patterns || count($this->selectors) < 2) {
+            return;
+        }
+        foreach ($tools as $tool) {
+            $this->select($tool['name']);
+        }
+    }
+
     /** Never resolve overlapping patterns by choosing the more permissive one. */
     public function select(string $name): ?Policy
     {
@@ -65,8 +80,8 @@ final readonly class DiscoveryOptions
             return new Policy();
         }
 
-        $selected = null;
-        foreach ($this->selectors as $pattern => $rule) {
+        $selected = isset($this->patterns[$name]) ? null : ($this->selectors[$name] ?? null);
+        foreach ($this->patterns as $pattern => $rule) {
             if (!fnmatch((string) $pattern, $name)) {
                 continue;
             }

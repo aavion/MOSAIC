@@ -85,9 +85,21 @@ final readonly class GatewayController
 
         return match ($request->attributes->get('_route')) {
             'mcp' => $this->mcp->respond($request, $catalog),
-            'spec' => new JsonResponse(OpenApi::document($catalog)),
-            'direct', 'gateway' => $this->execute($request, $catalog, $operation),
+            'spec' => $this->specification($request, $catalog),
+            'direct', 'gateway' => $this->execute($request, $catalog, $operation ?? throw new ToolFailure('not_found', 404)),
+            default => throw new ToolFailure('not_found', 404),
         };
+    }
+
+    /** Reject unknown modes before a full view can trigger upstream requests. */
+    private function specification(Request $request, Catalog $catalog): JsonResponse
+    {
+        $mode = $request->query->all()['mode'] ?? 'full';
+        if (!in_array($mode, ['full', 'compact'], true)) {
+            throw new ToolFailure('invalid_openapi_mode');
+        }
+
+        return new JsonResponse(OpenApi::document($catalog, compact: 'compact' === $mode));
     }
 
     /** The selected operation supplies its own JSON Schema at runtime. */

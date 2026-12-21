@@ -207,8 +207,11 @@ the answer even when a suggested name is unknown. The structured list
 contains up to five distinct names from the actual prompt. Plain text alone
 yields an empty list. MOSAIC never treats text as an access decision.
 
-Discovery and model selection share a 30-second deadline. The model request
-has at most 10 seconds and a 64 KiB response limit. MOSAIC follows no
+Discovery and model selection share a 30-second deadline. The
+[discovery timeout](configuration.md#limit-discovery-across-services)
+limits the catalog lookup within that deadline. If some services time out,
+the model receives the available tools with `partial: true`. The model
+request has at most 10 seconds and a 64 KiB response limit. MOSAIC follows no
 redirects and makes no automatic retry.
 
 | HTTP status | Error | Meaning |

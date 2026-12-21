@@ -182,6 +182,7 @@ final class WorkflowExecutionTest extends WebTestCase
             return match ($url) {
                 'https://directory.example.org/projects?name=Project' => new JsonMockResponse(['key' => 'mosaic', 'note' => 'confidential']),
                 'https://tracker.example.org/v1/projects/mosaic/issues?state=open' => new JsonMockResponse(['total' => $this->count]),
+                default => self::fail('Unexpected workflow read.'),
             };
         }
         ++$this->writes;

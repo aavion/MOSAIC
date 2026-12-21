@@ -34,7 +34,8 @@ including on hold. Saving a credential never grants permission to run a tool.
    any earlier code for the same owner and destination. It expires in five minutes.
 2. Open the returned HTTPS URL in the browser you used to sign in, or enter
    your local MOSAIC API key in the form. Enter the service ID, one-time code
-   and upstream credential. Keep both keys out of tool calls, chat and URLs.
+   and upstream credential. For [Basic authentication](authentication.md#basic-authentication)
+   enter `user:pass`. Keep credentials out of tool calls, chat and URLs.
 3. Use `action: credential_delete` with the same service ID to remove the stored
    credential and cancel any pending code. Revoke the upstream token separately
    at its issuer when needed.

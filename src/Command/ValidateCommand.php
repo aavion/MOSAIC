@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Catalog\Connection;
 use App\Configuration\ConfigLoader;
+use App\Configuration\GatewayConfig;
 use App\Configuration\InvalidConfiguration;
 use App\Discovery\OpenApi\Importer;
 use App\Gateway\ToolFailure;
@@ -25,12 +26,7 @@ final readonly class ValidateCommand
     public function __invoke(SymfonyStyle $io): int
     {
         try {
-            $config = $this->loader->load();
-            foreach ($config->connections as $service) {
-                if (null !== $service->openApi?->contents) {
-                    $this->checkSpecification($service, $io);
-                }
-            }
+            $config = $this->validate($io);
         } catch (InvalidConfiguration $error) {
             $io->error($error->getMessage());
 
@@ -39,6 +35,19 @@ final readonly class ValidateCommand
         $io->success(sprintf('Valid configuration (%d connections).', count($config->connections)));
 
         return Command::SUCCESS;
+    }
+
+    /** Reuse one validated snapshot across all checks in a single doctor run. */
+    public function validate(SymfonyStyle $io): GatewayConfig
+    {
+        $config = $this->loader->load();
+        foreach ($config->connections as $service) {
+            if (null !== $service->openApi?->contents) {
+                $this->checkSpecification($service, $io);
+            }
+        }
+
+        return $config;
     }
 
     /** Report skipped operations without printing untrusted input or disclosing credentials. */

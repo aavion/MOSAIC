@@ -16,6 +16,7 @@ final class Upstreams
     public ?string $clientVersion = null;
     public bool $largeCatalog = false;
     public bool $failSecondPage = false;
+    public ?int $callRejection = null;
     public ?\Closure $onRequest = null;
 
     public function __construct(private ClockInterface $clock)
@@ -28,7 +29,7 @@ final class Upstreams
         return new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             ++$this->requests;
             if ($this->onRequest) {
-                ($this->onRequest)();
+                ($this->onRequest)($options);
             }
 
             return match ($method.' '.$url) {
@@ -62,6 +63,9 @@ final class Upstreams
             return new MockResponse('', ['http_code' => 202]);
         }
 
+        if ('tools/call' === $request['method'] && null !== $this->callRejection) {
+            return new MockResponse('private diagnostic 401', ['http_code' => $this->callRejection]);
+        }
         $last = 'second' === ($request['params']['cursor'] ?? null);
         if ($last && $this->failSecondPage) {
             return new MockResponse('Unavailable', ['http_code' => 503]);
@@ -85,6 +89,7 @@ final class Upstreams
                 'inputSchema' => ['type' => 'object'],
             ]]] + ($last ? [] : ['nextCursor' => 'second']),
             'tools/call' => ['content' => [['type' => 'text', 'text' => 'Done']]],
+            default => throw new \LogicException('Unexpected fixture method.'),
         };
 
         return new JsonMockResponse(['jsonrpc' => '2.0', 'id' => $request['id'], 'result' => $result]);

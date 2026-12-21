@@ -40,7 +40,7 @@ final readonly class OpenApiUpstream
             $status = $response->getStatusCode();
             if (200 !== $status) {
                 $response->cancel();
-                throw new ToolFailure('specification_unavailable', 503, accessDenied: in_array($status, [401, 403], true));
+                throw $service->rejection($status, 'specification_unavailable', 503);
             }
             $contents = '';
             foreach ($this->http->stream($response) as $chunk) {

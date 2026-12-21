@@ -130,6 +130,7 @@ final class OpenApiUpstreamTest extends TestCase
             'GET https://bad.example.org/v1/openapi.yaml' => new MockResponse('Private diagnostic', ['http_code' => 500]),
             'GET https://good.example.org/v1/openapi.yaml' => new MockResponse(self::SPEC),
             'GET https://good.example.org/v1/forecast' => new JsonMockResponse(['temperature' => 12]),
+            default => self::fail('Unexpected upstream request.'),
         });
         $cache = new ArrayAdapter();
         $clock = new MockClock();

@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Discovery;
+
+use App\Access\Principal;
+use App\Catalog\Connection;
+
+/** Keep one replaceable listing per service and owner, even when automatic refresh is disabled. */
+final readonly class CatalogSlot
+{
+    public string $key;
+    public int $interval;
+    private string $version;
+    private ?string $revision;
+
+    /** Serialize competing refreshes under the same lock, but never reuse a different identity. */
+    public function __construct(Connection $service, Principal $caller)
+    {
+        $shared = $service->discovery->shared;
+        $owner = $shared ? null : $caller->key();
+        $this->key = 'mosaic.listing.'.hash('sha256', serialize([$service->id, $owner]));
+        $this->version = hash('sha256', serialize([$service->version(), $shared ? null : $caller->groups]));
+        $this->revision = $service->openApi?->revision;
+        $this->interval = $service->discovery->minutes * 60;
+    }
+
+    /** Only an explicit diff may inspect an older file revision under the same credentials and groups. */
+    public function read(?array $snapshot, bool $forDiff = false): ?array
+    {
+        if (($snapshot['version'] ?? null) !== $this->version || (!$forDiff && $snapshot['source'] !== $this->revision)) {
+            return null;
+        }
+
+        return $snapshot;
+    }
+
+    /** Store only fingerprints and validated upstream data. Permissions are evaluated on each read. */
+    public function snapshot(array $tools, int $time): array
+    {
+        return ['version' => $this->version, 'source' => $this->revision, 'time' => $time, 'tools' => $tools];
+    }
+}

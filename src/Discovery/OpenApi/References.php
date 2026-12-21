@@ -55,7 +55,7 @@ final class References
                 throw new ToolFailure('unsupported_upstream_schema', 503);
             }
             $properties = new \stdClass();
-            foreach ($schema->properties as $key => $property) {
+            foreach (get_object_vars($schema->properties) as $key => $property) {
                 $properties->$key = $this->schema($property, $depth + 1);
             }
             $schema->properties = $properties;
@@ -63,6 +63,18 @@ final class References
         if (property_exists($schema, 'items')) {
             $schema->items = $this->schema($schema->items, $depth + 1);
         }
+
+        if (property_exists($schema, 'allOf')) {
+            $branches = $schema->allOf;
+            unset($schema->allOf);
+            if (!is_array($branches) || !$branches || count($branches) > 16) {
+                throw new ToolFailure('unsupported_upstream_schema', 503);
+            }
+            foreach ($branches as $branch) {
+                SchemaProjection::intersect($schema, $this->schema($branch, $depth + 1));
+            }
+        }
+        SchemaProjection::integerBounds($schema);
 
         return $schema;
     }

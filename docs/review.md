@@ -64,11 +64,48 @@ stays accessible when configuration fails. Only the probe changes the HTTP
 status to 503. CSS, the illustration, the mark and the Outfit font are local.
 The font's [license](../public/assets/outfit-LICENSE.txt) ships with the files.
 
+## Phase 9 discovery checks
+
+A simulated MCP service exposed 1,001 tools. With `ask` and one permitted
+root workflow, the full OpenAPI document listed 1,008 operations. The
+compact document listed the same seven operations as MCP discovery and
+made no upstream requests. The [input checks](openapi-inputs.md#offline-import-checks)
+cover local copies of the authentik and Petstore specifications.
+
+A separate PHP 8.6.1 CLI test searched eight OpenAPI services. A loopback
+HTTPS server delayed each document by 225 ms and counted every request.
+Each document provided one operation. These are median times over three
+runs with a fresh in-memory cache for each cold search.
+
+| Search | Median | Requests started | Tools returned | Unavailable services |
+| --- | ---: | ---: | ---: | ---: |
+| 10 seconds, cold | 1,898.04 ms | 8 | 8 | 0 |
+| 1 second, cold | 1,001.72 ms | 5 | 4 | 4 |
+| 1 second, next request | 945.90 ms | 4 | 8 | 0 |
+| 1 second, warm | 0.27 ms | 0 | 8 | 0 |
+
+The fifth request hit the shorter deadline. The other three services were
+skipped. A later search reused all four complete listings. The time limit
+bounds network work. TLS, local processing and scheduling affect wall time.
+`DiscoveryBudgetTest` verifies the same cutoff with a simulated clock and
+checks the remaining duration for every request in a paginated MCP session.
+
+Twelve credential rotations previously grew three personal cache entries
+to fifteen. The same test now keeps three, including at refresh interval
+zero. A failed replacement leaves other contexts intact. A group or token
+change never reuses a listing from the old context. No global cache scan
+runs on a request.
+
+Exact selector lookup uses the existing name index. Only wildcard rules
+need a scan. Matching 1,001 names against 1,001 exact selectors and a
+single unrelated glob took a median of 0.38 ms across three local runs,
+compared with 168.70 ms when scanning all rules. This measures selection
+alone. A refresh checks for overlapping selectors before publication.
+
 ## Decisions for the next iteration
 
-1. **Compatibility.** Review a redacted specification from a real service.
-   Use the skipped operations to prioritize support for additional input
-   formats, parameter styles and schema composition. Keep validation consistent
+1. **Compatibility.** Review remaining unsupported operations against the
+   actual tools needed during live acceptance. Keep validation consistent
    across MCP, HTTP and the generated client document.
 2. **Workflow recovery.** The [workflow guide](workflows.md) describes the
    partial result and the limits shared across nested calls. A timed-out
@@ -86,8 +123,8 @@ The font's [license](../public/assets/outfit-LICENSE.txt) ships with the files.
    whether independent configuration errors need finer isolation.
 5. **Maintenance.** The YAML cache versions whole files. Keep independent
    sections in separate files. The cache stores no resolved secrets.
-   Evaluate cleanup of superseded discovery entries with interval zero,
-   and bound aggregate latency when many cold services are queried at once.
+   Retire the disposable cache with the release. A removed service or
+   inactive identity can leave a manual listing until that cache is retired.
 
 ## Verification scope
 
@@ -122,6 +159,58 @@ format before enabling it for users.
 
 No real IdP, external service, ChatGPT or Aster account
 was connected. The CI matrix still needs to run on GitHub.
+
+## Local HTTPS credential acceptance
+
+On 2026-12-21 two isolated MOSAIC installations ran the working tree
+based on `e80efbe` (0.1.9) with the phase 9 changes. Both used Nginx
+1.28.3 and PHP-FPM 8.6.1 in production mode. Both passed validation,
+the vault check and `/readyz`. The gateway used the other installation
+as an MCP server and an OpenAPI service. Each connection used only
+personal credentials and manual catalog refresh.
+
+| Check | Expected access and observed result |
+| --- | --- |
+| Missing token | MCP returned `credentials_required`. Direct HTTP returned 403. Neither call contacted the upstream. |
+| Browser entry | The owner saved a token at `/credentials`. Both transports returned the intended upstream identity. |
+| Isolation | The second user still needed a credential. The owner's other connection had no stored token. |
+| Replacement | Both transports returned the second upstream identity without a cache reset. |
+| Deletion | Both calls failed locally again. The full OpenAPI document dropped the operation. |
+
+All checks passed for both connections. Chromium 141.0.7390.37 displayed
+the form and confirmation at 1280 × 900 and 390 × 844. No raw test keys
+appeared in the inspected logs or vault files. The test used disposable
+accounts and a local certificate. The browser accepted the test certificate
+without verifying it. The [external integration checks](acceptance.md)
+still require dedicated clients and services.
+
+Run `php bin/phpunit tests/Transport/PersonalCredentialFlowTest.php` to
+repeat the automated regression check. It uses a simulated OpenAPI
+upstream that changes its operations when the token changes.
+
+## Archive upgrade and rollback
+
+On 2026-12-21 the 0.2.0 working tree and the previous 0.1.9 commit
+(`e80efbe`) each produced a [production archive](operations.md#build-a-production-archive).
+The local rehearsal used two clean extractions, Nginx, PHP-FPM 8.6.1 and
+a loopback HTTPS fixture with HTTP Basic authentication.
+
+1. Save a URI-encoded login through the 0.1.9 form. Back up the vault.
+2. Move the vault to 0.2.0 while PHP is stopped. Confirm that the stored
+   login works. Make the fixture reject that login with HTTP 401.
+3. Check that the direct route returns `credentials_rejected` with the
+   `user` action. Enter a replacement in the HTTPS form with a literal
+   percent sequence, colon and plus sign. Confirm the login through MCP.
+4. Move the current vault back to 0.1.9. Verify the replacement still works.
+5. Restore the original backup into the isolated 0.2.0 installation.
+   Configure the fixture to accept the original login and verify it again.
+
+All four starts passed readiness, footer version, OpenAPI version, vault
+verification and an authenticated call. The six expected requests reached
+the fixture, including the refusal and the caller's subsequent MCP request.
+No raw test keys appeared in the inspected logs or vault files.
+The test covered one host. The public download page and release channels
+were outside this run.
 
 ## Release rehearsal
 

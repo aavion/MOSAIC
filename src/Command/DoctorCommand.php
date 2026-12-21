@@ -4,68 +4,141 @@ declare(strict_types=1);
 
 namespace App\Command;
 
+use App\Configuration\GatewayConfig;
+use App\Diagnostics\RemoteChecks;
 use App\Storage\Vault;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Lock\LockFactory;
 
-/** Check the deployment under the current account without contacting upstream services. */
-#[AsCommand(name: 'mosaic:doctor', description: 'Check configuration, application cache, locks and the optional vault.')]
+/** Require passing local checks before any explicitly requested service or provider probes. */
+#[AsCommand(name: 'mosaic:doctor', description: 'Check local deployment health and optionally probe configured endpoints.')]
 final readonly class DoctorCommand
 {
+    /** @param \Closure(): RemoteChecks $remote Keep network clients out of offline checks. */
     public function __construct(
         private ValidateCommand $validate,
         private CacheItemPoolInterface $cache,
         #[Autowire(lazy: true)] private LockFactory $locks,
         private Vault $vault,
         #[Autowire(env: 'defined:MOSAIC_VAULT_KEYS')] private bool $keysPresent,
+        #[AutowireServiceClosure(RemoteChecks::class)] private \Closure $remote,
     ) {
     }
 
-    /** Report all failed checks. Backend exception messages can contain credentials and private paths. */
-    public function __invoke(OutputInterface $output): int
+    /** The default invocation stays offline even with a configured external provider. */
+    public function __invoke(
+        OutputInterface $output,
+        #[Option('Check reachability of a configured service ID with anonymous HEAD')] ?string $connectivity = null,
+        #[Option('Probe the configured login provider without signing in a user')] bool $provider = false,
+        #[Option('Check a fresh, visible catalog for one service ID without publishing it')] ?string $catalog = null,
+        #[Option('Local user ID required for --connectivity and --catalog')] ?string $user = null,
+    ): int {
+        $needsUser = null !== $connectivity || null !== $catalog;
+        if ($needsUser !== (null !== $user)) {
+            $output->writeln('Use --user with --connectivity or --catalog.');
+
+            return Command::INVALID;
+        }
+        $config = $this->localChecks($output);
+        if (!$config) {
+            if ($provider || null !== $user) {
+                $output->writeln('[SKIP] Remote checks require passing local checks.');
+            }
+
+            return Command::FAILURE;
+        }
+
+        return $this->remoteChecks($output, $config, $connectivity, $provider, $catalog, $user);
+    }
+
+    /** Report independent local failures together so an operator can fix them in one pass. */
+    private function localChecks(OutputInterface $output): ?GatewayConfig
     {
+        $config = $this->configuration();
         $checks = [
-            ['Configuration', $this->configuration(...), 'Run mosaic:validate for details.'],
+            ['Configuration', static fn () => null !== $config, 'Run mosaic:validate for details.'],
             ['Application cache', $this->cacheRoundTrip(...), 'Check cache permissions and available space.'],
             ['Lock store', $this->exclusiveLock(...), 'Check LOCK_DSN and lock permissions.'],
         ];
         if ($this->keysPresent) {
             $checks[] = ['Vault', $this->vaultRoundTrip(...), 'Check MOSAIC_VAULT_KEYS and var/data permissions.'];
         }
-        $status = Command::SUCCESS;
+        $passed = $this->report($output, $checks);
+        if (!$this->keysPresent) {
+            $output->writeln('[SKIP] Vault. MOSAIC_VAULT_KEYS is unset.');
+        }
+
+        return $passed ? $config : null;
+    }
+
+    /** Resolve probe targets from the same configuration that passed validation. */
+    private function remoteChecks(
+        OutputInterface $output,
+        GatewayConfig $config,
+        ?string $connectivity,
+        bool $provider,
+        ?string $catalog,
+        ?string $user,
+    ): int {
+        $checks = [];
+        if (null !== $connectivity) {
+            $checks[] = ['Upstream reachability (HEAD)', fn () => ($this->remote)()->connectivity($config, $connectivity, $user),
+                'Check service visibility, URL and TLS.'];
+        }
+        if ($provider) {
+            $checks[] = ['Login provider', fn () => ($this->remote)()->provider($config),
+                'Check the configured provider, its endpoints and TLS.'];
+        }
+        if (null !== $catalog) {
+            $checks[] = ['Catalog', fn () => ($this->remote)()->catalog($config, $catalog, $user),
+                'Check access and run mosaic:discover with --report --dry-run.'];
+        }
+
+        return $this->report($output, $checks) ? Command::SUCCESS : Command::FAILURE;
+    }
+
+    /**
+     * Print only static labels and hints. Provider responses can trigger exceptions or type errors.
+     *
+     * @param list<array{string, callable(): bool, string}> $checks
+     */
+    private function report(OutputInterface $output, array $checks): bool
+    {
+        $success = true;
         foreach ($checks as [$label, $check, $hint]) {
             try {
                 $passed = $check();
-            } catch (\Exception) {
+            } catch (\Throwable) {
                 $passed = false;
             }
             if ($passed) {
                 $output->writeln("<info>[OK]</info> $label");
             } else {
                 $output->writeln("<error>[FAIL]</error> $label. $hint");
-                $status = Command::FAILURE;
+                $success = false;
             }
         }
-        if (!$this->keysPresent) {
-            $output->writeln('[SKIP] Vault. MOSAIC_VAULT_KEYS is unset.');
-        }
 
-        return $status;
+        return $success;
     }
 
     /** Include validation of local OpenAPI documents. Keep file and service names out of deployment logs. */
-    private function configuration(): bool
+    private function configuration(): ?GatewayConfig
     {
-        $silent = new SymfonyStyle(new ArrayInput([]), new NullOutput());
-
-        return Command::SUCCESS === ($this->validate)($silent);
+        try {
+            return $this->validate->validate(new SymfonyStyle(new ArrayInput([]), new NullOutput()));
+        } catch (\Exception) {
+            return null;
+        }
     }
 
     /** Check reads as well as writes because a disabled cache may acknowledge a discarded write. */

@@ -12,6 +12,7 @@ use App\Identity\ProviderHttp;
 use App\Identity\Providers;
 use GuzzleHttp\Handler\MockHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Ldap\Adapter\CollectionInterface;
 use Symfony\Component\Ldap\Adapter\QueryInterface;
@@ -34,7 +35,7 @@ final class LdapLoginTest extends TestCase
         'weatherKey' => ['fixture-service'], 'unrelated' => ['private'],
     ];
 
-    private LdapInterface $ldap;
+    private LdapInterface&MockObject $ldap;
     private Providers $providers;
     private array $options = [];
 
@@ -58,7 +59,9 @@ final class LdapLoginTest extends TestCase
     {
         $binds = $queries = [];
         $this->ldap->expects(self::exactly(3))->method('bind')->willReturnCallback(
-            static function ($dn, $password) use (&$binds): void { $binds[] = [$dn, $password]; }
+            static function ($dn, $password) use (&$binds): void {
+                $binds[] = [$dn, $password];
+            }
         );
         // On the second search the directory returns a rename and a group removal.
         $this->ldap->expects(self::exactly(2))->method('query')->willReturnCallback(

@@ -36,7 +36,7 @@ final readonly class SecuritySettings
         }
 
         return new self($origin, $provider, isset($oauth->exchange) ? self::resolve($oauth->exchange) : null,
-            array_map('strtolower', $oauth->redirect_hosts ?? []), $oauth->claims_ttl ?? 60);
+            array_map('strtolower', $oauth->redirect_hosts ?? []), (int) ($oauth->claims_ttl ?? 60));
     }
 
     /** Match Symfony's request origin format, including its omission of the default HTTPS port. */

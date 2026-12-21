@@ -67,6 +67,23 @@ final readonly class Connection
         return [$this->credential];
     }
 
+    /** Keep downstream authentication valid. Offer browser setup only for an operator-enabled destination. */
+    public function rejection(int $status, string $reason, int $fallbackStatus = 502): ToolFailure
+    {
+        if (401 === $status && $this->auth?->personal()) {
+            $message = 'Use the user tool with action credential_start for this service. Enter credentials only on the HTTPS form.';
+            if ('personal' !== $this->auth->providers[0]->type) {
+                $message .= ' Earlier credential sources still take priority. Contact the operator if the rejection persists.';
+            }
+
+            return new ToolFailure('credentials_rejected', 403, [
+                'service' => $this->id, 'tool' => 'user', 'action' => 'credential_start', 'message' => $message,
+            ], accessDenied: true);
+        }
+
+        return new ToolFailure($reason, $fallbackStatus, accessDenied: in_array($status, [401, 403], true));
+    }
+
     /** Separate catalog and availability data across target or credential changes. */
     public function version(): string
     {

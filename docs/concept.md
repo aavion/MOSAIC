@@ -34,6 +34,9 @@ For example, a client searches for "issue", inspects `help` with
 
 Authenticated OpenAPI clients fetch `/openapi.json`. Generate paths for the
 gateway operations and callable tools from the same catalog used by MCP.
+Offer `/openapi.json?mode=compact` for clients with operation limits. Include
+only the gateway and the caller's explicitly published root tools. This view
+requires no upstream discovery.
 Keep personalized documents private and out of shared HTTP caches. Return held
 tools as informational entries in list and help only. Recheck access on every
 invocation, even if a client retained an older document.
@@ -153,12 +156,19 @@ restrictions and reject ambiguous overrides. Discovery never changes YAML.
 For OpenAPI, use the operation ID or derive a stable name from method and
 path. Resolve supported component references within the same document. Bind
 path and query parameters by name and reserve `body` for JSON payloads.
+Represent supported [OpenAPI inputs](openapi-inputs.md) with the same
+effective constraints in MCP, direct HTTP and generated documents.
 Use only the configured API base for discovery and execution. Keep unsupported
 operations out of the callable catalog. Report their names and safe reason
 codes to operators subject to the same visibility rules as supported tools.
 
 An interval in minutes controls refresh. Zero disables periodic refresh after
 initial discovery. Operators can always request a manual refresh.
+
+Operators can review unselected names through `mosaic:discover --candidates`
+when the service and its discovery rules allow inspection. Keep this review
+separate from the published catalog. Never expose candidates to MCP, OpenAPI
+or `ask` until a selector matches and the caller's policy allows visibility.
 
 Use `personal` scope by default. Partition discovery by service, principal and
 effective authorization context, including credential version. Allow `shared`
@@ -170,14 +180,20 @@ apply caller policy after retrieval.
 - On a cold miss, the lock holder fetches synchronously. Without a usable
   snapshot, concurrent requests receive HTTP 503 with `Retry-After` or a
   retryable MCP error. Reserve 429 for rate limits.
-- Publish complete snapshots atomically. Isolate timeouts and failures by
-  service. Never reuse stale authorization or replay a failed mutation.
+- Check selector conflicts before publishing a complete snapshot atomically.
+  Never reuse stale authorization or replay a failed mutation.
+- Apply one network deadline to each cross-service search, full OpenAPI
+  document and assistant catalog. Keep healthy, cached and local entries
+  available. Report timed-out services alongside other discovery failures.
 
 Read configuration changes on the next request. Fingerprint normalized
-sections and their transitive file dependencies. Include the relevant versions
-in cache keys and expire superseded entries. Keep a consistent configuration
-snapshot for one request. Reject invalid changes in the affected scope and
-fail closed if policy or identity configuration cannot be validated.
+sections and their transitive file dependencies. Keep a single discovery
+snapshot per service and owner, including manual refresh services. Verify
+the target, credential and authorization fingerprints on every read. Only
+replace the stored version after a successful refresh. Keep a consistent
+configuration snapshot for one request. Reject invalid changes in the
+affected scope and fail closed if policy or identity configuration cannot
+be validated.
 
 | Change | Recompute |
 | --- | --- |
@@ -223,6 +239,9 @@ Only advance on missing credentials or an unsupported mechanism. Stop on
 access denial. Never forward a gateway bearer token or share IdP signing keys.
 
 Support bearer, token, basic login, custom header and anonymous connections.
+On an upstream HTTP 401, offer a personal credential action only if the
+connection enables it. Keep the provider order and never replay the call.
+The browser accepts a literal `user:pass` for HTTP Basic.
 If personal credentials are needed, `user` starts a short-lived, single-use
 code bound to the authenticated owner and service. The HTTPS form requires
 both this code and independent proof of identity. Keep secrets out of
@@ -296,7 +315,8 @@ in a bounded per-user cache. Expose minimal liveness at `/healthz` and local
 readiness at `/readyz`. An unavailable upstream only degrades that service.
 
 Use `mosaic:doctor` to check configuration, cache writes, lock exclusion
-and optional vault storage under the application account. See the
+and optional vault storage under the application account. Only probe remote
+services, providers or catalogs on explicit request. See the
 [operations guide](operations.md) for deployment and recovery steps.
 
 A future database backend may replace local persistence. Multiple instances

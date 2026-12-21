@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog;
 
 use App\Gateway\ToolFailure;
+use GuzzleHttp\Psr7\Query;
 
 /** Bind validated OpenAPI arguments to the locations declared by the imported operation. */
 final readonly class HttpMapping
@@ -12,16 +13,18 @@ final readonly class HttpMapping
     /**
      * @param list<string> $pathParameters
      * @param list<string> $queryParameters
+     * @param array<string, bool> $queryArrays Array parameter names and their form explode flag.
      */
     public function __construct(
         public array $pathParameters,
         public array $queryParameters,
         public bool $hasBody,
+        public array $queryArrays = [],
     ) {
     }
 
-    /** Replace each placeholder once. A parameter cannot change the path structure. */
-    public function path(string $template, \stdClass $arguments): string
+    /** Encode each path segment once and keep query values separate from the path. */
+    public function target(string $template, \stdClass $arguments): string
     {
         $segments = [];
         foreach ($this->pathParameters as $name) {
@@ -32,20 +35,32 @@ final readonly class HttpMapping
             $segments['{'.$name.'}'] = rawurlencode($value);
         }
 
-        return strtr($template, $segments);
+        return strtr($template, $segments).$this->query($arguments);
     }
 
-    /** @return array<string, string> Raw query values for Symfony HttpClient to encode. */
-    public function query(\stdClass $arguments): array
+    /** Encode array items individually so only the separator in a packed list stays literal. */
+    private function query(\stdClass $arguments): string
     {
-        $query = [];
+        $parts = [];
         foreach ($this->queryParameters as $name) {
-            if (property_exists($arguments, $name)) {
-                $query[$name] = $this->scalar($arguments->$name);
+            if (!property_exists($arguments, $name)) {
+                continue;
             }
+            $value = $arguments->$name;
+            if (!isset($this->queryArrays[$name])) {
+                $parts[] = Query::build([$name => $this->scalar($value)]);
+                continue;
+            }
+            if (!is_array($value) || !$value || !array_is_list($value)) {
+                throw new ToolFailure('invalid_arguments');
+            }
+            $items = array_map($this->scalar(...), $value);
+            $parts[] = $this->queryArrays[$name]
+                ? Query::build([$name => $items])
+                : rawurlencode($name).'='.implode(',', array_map(rawurlencode(...), $items));
         }
 
-        return $query;
+        return $parts ? '?'.implode('&', $parts) : '';
     }
 
     /** Preserve numeric precision and serialize booleans as true or false. */

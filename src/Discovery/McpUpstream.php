@@ -71,13 +71,15 @@ final readonly class McpUpstream
     /** Use handshake-era Streamable HTTP for upstream interoperability. */
     private function connected(Connection $service, callable $action, ?Deadline $deadline): array
     {
+        $deadline?->remaining();
         $client = Client::builder()->setClientInfo('MOSAIC', Version::current())
             ->setProtocolVersion(ProtocolVersion::V2025_11_25)
             ->setMaxRetries(0)->setInitTimeout(5)->setRequestTimeout(10)->build();
+        $http = new McpHttpClient($this->http, $deadline, $service);
         $transport = new HttpTransport(
             $service->server,
             headers: $service->headers(),
-            httpClient: new Psr18Client($this->http->withOptions(['timeout' => 5, 'max_duration' => $deadline?->remaining() ?? 10, 'max_redirects' => 0])),
+            httpClient: new Psr18Client($http),
             reconnectPolicy: new ReconnectPolicy(maxAttempts: 0),
             maxSseBufferBytes: 1_048_576,
             maxResponseBodyBytes: 1_048_576,
@@ -91,6 +93,9 @@ final readonly class McpUpstream
         } catch (\Exception $error) {
             // The SDK can wrap an authorization refusal during initialization.
             do {
+                if ($error instanceof ToolFailure) {
+                    throw $error;
+                }
                 if ($error instanceof AuthorizationException) {
                     throw new ToolFailure('upstream_failure', 502, accessDenied: true);
                 }

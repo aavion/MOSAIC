@@ -83,19 +83,59 @@ MOSAIC requires a bearer access token distinct from the subject token.
 Only HTTP 400 with `unsupported_grant_type` permits the next provider after
 an exchange attempt. A refusal, timeout or malformed response ends the call.
 An upstream 401 or 403 never triggers a retry with another account.
+To let users override a rejected shared login, put `personal` first.
+
+```yaml
+auth:
+  type: basic
+  credentials: '%env(SERVICE_LOGIN)%'
+  providers:
+    - {type: personal}
+    - {type: service}
+```
+
+With this order, the shared login applies only while a personal login
+is absent. A saved credential cannot override a claim, token exchange
+or service account that already supplied a value earlier in the list.
 
 | `auth.type` | Header sent upstream |
 | --- | --- |
 | `bearer` | `Authorization: Bearer <value>` |
 | `token` | `Authorization: Token <value>` |
-| `basic` | HTTP Basic. Supply a URI-encoded username and password separated by a literal colon. |
+| `basic` | HTTP Basic. Enter `user:pass` in the browser. See [Basic authentication](#basic-authentication) for configured values. |
 | `custom` | The raw value under a fixed `auth.header`, for example `X-Api-Key`. Forwarding and method override headers are rejected. |
+
+### Basic authentication
+
+In the browser's **Credential for the upstream service** field, type
+`user:pass` exactly as supplied by the service. MOSAIC sets the header.
+Omit the `Basic` prefix and any Base64 encoding. Both parts must be
+nonempty. The [first colon](https://www.rfc-editor.org/rfc/rfc7617.html#section-2)
+separates the username and password. Further colons belong to the password.
+The browser accepts literal `%` and `+` characters.
+
+For configured credentials, including environment values, claims and LDAP
+attributes, URI-encode each part separately and join them with a colon.
+The following examples represent the same fictional login.
+
+| Source | Value |
+| --- | --- |
+| Browser form | `alex@example.org:p%40ss:+word` |
+| Configured value | `alex%40example.org:p%2540ss%3A%2Bword` |
 
 ## Manage a personal credential
 
 Call the MCP `user` tool or post the same JSON object to `/api/user`.
-A missing credential returns `credentials_required` and suggests
-`credential_start` when personal storage is enabled.
+A missing credential returns `credentials_required`. If a service with
+personal storage enabled returns HTTP 401 during discovery or execution,
+MOSAIC reports `credentials_rejected` and suggests `user` with
+`action: credential_start` and the affected service ID. Direct HTTP clients
+receive 403. The client's MOSAIC sign-in remains valid. An upstream 403
+or a service without personal storage offers no setup action.
+
+Show the user the option to add or replace the credential. Only start
+setup when requested. A failed operation creates no code and changes
+no saved value. For example, send the following arguments to `user`.
 
 ```json
 {"action":"credential_start","service":"weather"}
@@ -106,6 +146,14 @@ service ID, the one-time code and the upstream credential. Local users also
 enter their own MOSAIC API key. Keep both secrets out of chat and URLs.
 The code alone cannot authorize a change. It expires in five minutes.
 Starting again invalidates the previous code. Saving replaces the old value.
+The response field `credential_format` specifies `user:pass` for Basic
+authentication or `value` for a raw token or custom header value.
+
+Cross-service searches retain healthy results and report setup actions
+by service under `credential_actions`. The full OpenAPI document uses
+`x-credential-actions`. A failed workflow can include `credential_action`
+on the affected step's error. Check completed steps before any further
+action. Never repeat a workflow automatically.
 
 | Action | Result |
 | --- | --- |

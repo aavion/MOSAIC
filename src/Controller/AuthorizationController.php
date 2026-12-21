@@ -87,6 +87,7 @@ final readonly class AuthorizationController
             'authorize' => $this->authorize($params, $config),
             'consent' => $this->consent($request, $params, $config),
             'callback' => $this->callback($request, $params, $config),
+            default => new Response('', 404),
         };
     }
 

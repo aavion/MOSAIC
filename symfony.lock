@@ -20,6 +20,9 @@
             "config/packages/http_discovery.yaml"
         ]
     },
+    "phpstan/phpstan": {
+        "version": "2.4.0"
+    },
     "phpunit/phpunit": {
         "version": "12.5",
         "recipe": {
@@ -34,6 +37,9 @@
             "tests/bootstrap.php",
             "bin/phpunit"
         ]
+    },
+    "squizlabs/php_codesniffer": {
+        "version": "4.0.4"
     },
     "symfony/console": {
         "version": "8.2",

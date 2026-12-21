@@ -50,6 +50,7 @@ final readonly class Gateway
                 'status' => $this->profile($catalog, false),
                 'user' => $this->user($catalog, $args),
                 'ask' => $this->assistant->ask($catalog, $args['question']),
+                default => throw new ToolFailure('unknown_tool', 404),
             };
             $outcome = 'success';
 
@@ -147,6 +148,7 @@ final readonly class Gateway
         }
 
         return ['service' => $target->id, 'url' => $catalog->publicOrigin().'/credentials', 'expires_in' => PersonalTokens::LIFETIME,
+            'credential_format' => 'basic' === $target->auth->type ? 'user:pass' : 'value',
             'code' => $this->personal->start($catalog->caller, $target)];
     }
 

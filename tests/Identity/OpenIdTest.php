@@ -56,6 +56,18 @@ final class OpenIdTest extends TestCase
         $this->providers = new Providers(new OAuthLogin($http, new OpenId($http)), new LdapLogin());
     }
 
+    /** The doctor checks discovery and signing keys without credentials, redirects or login state. */
+    public function testMetadataProbe(): void
+    {
+        $this->responses->append(self::json(self::METADATA), self::json(self::$keys));
+        $oidc = new OpenId(new ProviderHttp(HandlerStack::create($this->responses)));
+        $oidc->checkMetadata(self::CONFIG);
+        $request = $this->responses->getLastRequest();
+        self::assertSame(self::METADATA['jwks_uri'], (string) $request->getUri());
+        self::assertFalse($request->hasHeader('Authorization'));
+        self::assertCount(0, $this->responses);
+    }
+
     /** Discovery honors the issuer path. A fresh profile replaces every prior mutable field. */
     public function testLoginAndRenewal(): void
     {

@@ -19,6 +19,10 @@ MOSAIC keeps MCP discovery small. Adding an upstream with a thousand operations
 still gives the client five tools. Clients can fetch individual contracts through `help`. You
 can also publish selected workflows as named MCP tools.
 
+OpenAPI clients can import `/openapi.json?mode=compact` for the same small
+set of operations. The [full document](docs/configuration.md#endpoints-and-limits)
+at `/openapi.json` also lists the caller's permitted upstream tools.
+
 | Tool | What the client can do |
 | --- | --- |
 | `status` | Check identity, visible services and the last observed call outcome |
@@ -38,6 +42,11 @@ help  {"tool":"wt_forecast"}
 call  {"tool":"wt_forecast","arguments":{"city":"Berlin"}}
 ```
 
+If a service rejects a login, MOSAIC can suggest the `user` tool to
+[add or replace a credential](docs/authentication.md#manage-a-personal-credential).
+Enter secrets only in the HTTPS form. For Basic authentication, enter
+`user:pass`.
+
 ## How it fits together
 
 ```mermaid
@@ -51,7 +60,8 @@ flowchart LR
 
 - **Configure with files.** Use YAML directly or render it with Ansible.
   [Inspect imported operations](docs/configuration.md#import-an-openapi-service)
-  and export a tool allowlist for review in Semaphore.
+  and [review new tools with Ansible](docs/examples/ansible/README.md)
+  before publishing an allowlist in Semaphore.
 - **Combine operations.** [Build a workflow](docs/workflows.md) that reads
   from multiple services and conditionally saves a result. Each step runs
   with the caller's permissions.
@@ -81,8 +91,13 @@ php bin/phpunit
 symfony serve -d
 ```
 
+For a packaged release, follow the [Apache and Nginx guide](docs/web-server.md).
+Developers can run [quality checks](docs/quality.md) and
+[build a production archive](docs/operations.md#build-a-production-archive).
+
 The [operations guide](docs/operations.md) covers installation, backup and
-recovery. The footer, MCP and OpenAPI use the same
+recovery. The default checks stay offline. You can also
+[probe a configured service or login provider](docs/operations.md#probe-a-configured-service-or-login-provider). The footer, MCP and OpenAPI use the same
 [project version](docs/operations.md#project-version).
 
 Open the URL printed by the CLI for the public status page. The first
@@ -97,6 +112,7 @@ a service and inspect the resulting OpenAPI document.
 
 For external login, start with the [OIDC example](docs/examples/oidc.yaml).
 The automated checks use simulated identity providers and model responses.
-Live Authentik testing is pending. See the [review notes](docs/review.md)
-for current limitations. Report vulnerabilities privately as described in
-the [security policy](SECURITY.md).
+Live Authentik testing is pending. See the
+[integration checklist](docs/acceptance.md) and [review notes](docs/review.md)
+for the remaining checks. Report vulnerabilities privately as described
+in the [security policy](SECURITY.md).

@@ -11,8 +11,8 @@ use App\Version;
 /** Present the same authorized operations to OpenAPI clients and service help. */
 final class OpenApi
 {
-    /** A service document lists direct calls only. Held operations remain informational. */
-    public static function document(Catalog $catalog, ?string $service = null): array
+    /** Compact discovery uses the same local publication list as MCP. Service help always lists direct calls. */
+    public static function document(Catalog $catalog, ?string $service = null, bool $compact = false): array
     {
         $paths = [];
         if (null === $service) {
@@ -22,7 +22,8 @@ final class OpenApi
         }
 
         $held = [];
-        foreach ($catalog->entries($service) as $entry) {
+        $entries = $compact && null === $service ? $catalog->published() : $catalog->entries($service);
+        foreach ($entries as $entry) {
             if (Decision::Permit !== $entry->access) {
                 $held[] = $entry->describe();
                 continue;
@@ -39,7 +40,7 @@ final class OpenApi
             'paths' => (object) $paths,
             'x-held-tools' => $held,
             'x-unavailable' => (object) $catalog->failures(),
-        ];
+        ] + ($catalog->credentialActions ? ['x-credential-actions' => $catalog->credentialActions] : []);
     }
 
     /** All gateway HTTP calls use JSON bodies, including mapped upstream GETs. */
@@ -83,6 +84,7 @@ final class OpenApi
             'failed_step' => ['type' => 'string', 'nullable' => true],
             'retryable' => ['type' => 'boolean', 'enum' => [false]],
             'nested' => ['type' => 'object'],
+            'credential_action' => ['type' => 'object', 'description' => 'Setup through the user tool. Do not replay completed steps.'],
         ];
 
         return [

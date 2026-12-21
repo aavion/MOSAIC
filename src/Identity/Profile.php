@@ -12,10 +12,11 @@ final class Profile
     /** Partition identity ownership even if multiple sources return the same subject. */
     public static function issuer(#[\SensitiveParameter] array $config): string
     {
-        return match ($config['type']) {
+        return match ($config['type'] ?? null) {
             'oidc' => $config['issuer'],
             'oauth' => 'oauth:'.$config['issuer'],
             'ldap' => 'ldap:'.$config['issuer'],
+            default => throw new IdentityFailure(),
         };
     }
 

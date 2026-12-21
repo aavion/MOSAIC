@@ -79,6 +79,7 @@ final readonly class OAuthController
             'oauth_register' => new JsonResponse($this->registration->create($request, $security), 201),
             'oauth_token' => $this->token(Parameters::read($request), $config),
             'oauth_revoke' => $this->revoke(Parameters::read($request)),
+            default => new JsonResponse(['error' => 'not_found'], 404),
         };
     }
 

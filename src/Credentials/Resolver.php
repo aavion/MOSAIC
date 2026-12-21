@@ -31,6 +31,7 @@ final readonly class Resolver
                 'exchange' => null === $caller->subjectToken ? null : $this->exchange->request(
                     $settings->exchange, $caller->subjectToken, $provider->audience, $deadline,
                 ),
+                default => throw new ToolFailure('credentials_unavailable', 503),
             };
             if (null !== $value) {
                 if ($value === $caller->subjectToken) {

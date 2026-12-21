@@ -14,6 +14,12 @@ final readonly class OpenId
     {
     }
 
+    /** Validate discovery metadata and fetch the trusted verification keys without starting a login. */
+    public function checkMetadata(#[\SensitiveParameter] array $config): void
+    {
+        $this->keys($this->discover($config)['jwks_uri']);
+    }
+
     /** Pin every discovered endpoint before sending a code, secret or bearer token. */
     public function discover(#[\SensitiveParameter] array $config): array
     {

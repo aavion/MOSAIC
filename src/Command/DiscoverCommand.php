@@ -29,7 +29,7 @@ final readonly class DiscoverCommand
     {
     }
 
-    /** Single-service output is a tool file. Multi-service output is keyed by service ID. */
+    /** Only the default single-service export is a tool file. Reports are for operator review. */
     public function __invoke(
         OutputInterface $output,
         #[Argument('MCP or OpenAPI service ID')] ?string $service = null,
@@ -37,6 +37,7 @@ final readonly class DiscoverCommand
         #[Option('yaml or json')] string $format = 'yaml',
         #[Option('Show changes since the cached listing')] bool $diff = false,
         #[Option('Show visible contracts and reasons for skipped operations')] bool $report = false,
+        #[Option('List unselected upstream names without updating the catalog')] bool $candidates = false,
         #[Option('Do not replace cached listings')] bool $dryRun = false,
     ): int {
         if (null === $user || !in_array($format, ['yaml', 'json'], true)) {
@@ -45,14 +46,15 @@ final readonly class DiscoverCommand
             return Command::INVALID;
         }
 
-        if ($diff && $report) {
-            $output->writeln('Choose either --diff or --report.');
+        $modes = array_keys(array_filter(['diff' => $diff, 'report' => $report, 'candidates' => $candidates]));
+        if (count($modes) > 1) {
+            $output->writeln('Choose only one of --diff, --report or --candidates.');
 
             return Command::INVALID;
         }
 
         try {
-            $data = $this->export($service, $user, $diff, $report, $dryRun);
+            $data = $this->export($service, $user, $modes[0] ?? 'selectors', $dryRun);
         } catch (InvalidConfiguration|ToolFailure|StorageFailure $error) {
             $output->writeln($error->getMessage(), OutputInterface::OUTPUT_RAW);
 
@@ -66,7 +68,7 @@ final readonly class DiscoverCommand
     }
 
     /** A deployment must not silently interpret an unavailable service as an empty catalog. */
-    private function export(?string $service, string $user, bool $diff, bool $report, bool $dryRun): array
+    private function export(?string $service, string $user, string $mode, bool $dryRun): array
     {
         $config = $this->config->load();
         $caller = $config->principal($user);
@@ -77,26 +79,40 @@ final readonly class DiscoverCommand
                 continue;
             }
 
+            // A grant for one selected tool cannot authorize inspection of other upstream names.
+            if ('candidates' === $mode && !$target->policy->decide($caller, $config->default)->visible()) {
+                continue;
+            }
+
             if ($target->auth && null === $target->openApi?->contents) {
                 $target = $this->resolver?->resolve($target, $caller, $config->security)
                     ?? throw new InvalidConfiguration('No credential resolver.');
             }
-            $previous = $diff ? $this->discovery->previous($target, $caller) : [];
-            $snapshot = $this->discovery->inspect($target, $caller, $config->default, $dryRun);
-            $entries = $this->visible($target, $caller, $config->default, $snapshot['tools']);
-            if ($report) {
-                $data[$target->id] = [
-                    'tools' => array_values(array_map(static fn (Entry $entry) => $entry->describe(), $entries)),
-                    'unsupported' => $snapshot['unsupported'],
-                ];
-            } elseif ($diff) {
-                $data[$target->id] = $this->changes($this->visible($target, $caller, $config->default, $previous), $entries);
-            } else {
-                $data[$target->id] = $this->selectors($entries);
-            }
+            $data[$target->id] = $this->listing($target, $caller, $config->default, $mode, $dryRun);
         }
 
         return null === $service ? $data : ($data[$service] ?? throw new InvalidConfiguration('Unknown or unavailable discovery service.'));
+    }
+
+    /** Compare selected tools with the existing snapshot or review unselected names independently. */
+    private function listing(Connection $target, Principal $caller, Decision $default, string $mode, bool $dryRun): array
+    {
+        if ('candidates' === $mode) {
+            return $this->discovery->candidates($target, $caller);
+        }
+
+        $previous = 'diff' === $mode ? $this->discovery->previous($target, $caller) : [];
+        $snapshot = $this->discovery->inspect($target, $caller, $default, $dryRun);
+        $entries = $this->visible($target, $caller, $default, $snapshot['tools']);
+
+        return match ($mode) {
+            'report' => [
+                'tools' => array_values(array_map(static fn (Entry $entry) => $entry->describe(), $entries)),
+                'unsupported' => $snapshot['unsupported'],
+            ],
+            'diff' => $this->changes($this->visible($target, $caller, $default, $previous), $entries),
+            default => $this->selectors($entries),
+        };
     }
 
     /** @return array<string, Entry> Entries indexed by the original upstream name. */

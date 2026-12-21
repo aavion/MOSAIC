@@ -158,6 +158,7 @@ final class VaultTest extends TestCase
             'permissions' => chmod($file, 0644),
             'directory' => rmdir($this->path.'/next') && symlink($this->path.'/current', $this->path.'/next'),
             'staging' => symlink($file, $this->path.'/.pending'),
+            default => self::fail('Unknown vault change.'),
         };
         $this->expectException(StorageFailure::class);
         $this->vault->pull('test', 'id');

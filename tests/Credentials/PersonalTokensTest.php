@@ -93,6 +93,27 @@ final class PersonalTokensTest extends TestCase
         self::assertSame('correct', $this->tokens->get($this->owner, $target));
     }
 
+    /** Invalid Basic input leaves the browser code valid and stored credentials unchanged. */
+    public function testBasicForm(): void
+    {
+        $auth = new CredentialPlan('basic', [(object) ['type' => 'personal']]);
+        $target = new Connection('git', 'Git', 'git', 'https://git.example', new Policy(), [], null, auth: $auth);
+        $code = $this->tokens->start($this->owner, $target);
+        $this->tokens->save($this->owner, $target, $code, 'user:pass');
+        $code = $this->tokens->start($this->owner, $target);
+        foreach (['missing', ':pass', 'user:', "user:pass\r\n"] as $invalid) {
+            try {
+                $this->tokens->save($this->owner, $target, $code, $invalid);
+                self::fail('Invalid Basic input accepted.');
+            } catch (ToolFailure $error) {
+                self::assertSame('invalid_upstream_credential', $error->getMessage());
+            }
+            self::assertSame('user:pass', $this->tokens->get($this->owner, $target));
+        }
+        $this->tokens->save($this->owner, $target, $code, 'new:pass:word');
+        self::assertSame('new:pass:word', $this->tokens->get($this->owner, $target));
+    }
+
     /** Reject tokens submitted against another owner, service or expired challenge. */
     private function reject(Principal $owner, Connection $target, string $code): void
     {

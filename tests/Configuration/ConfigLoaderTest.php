@@ -90,6 +90,20 @@ final class ConfigLoaderTest extends TestCase
         (new YamlFiles($this->directory, $this->cache))->specification('redirect.yaml');
     }
 
+    /** Budget changes apply on the next configuration read without a container rebuild. */
+    public function testDiscoveryTimeout(): void
+    {
+        self::assertSame(10, $this->loader->load()->discoveryTimeout);
+        file_put_contents($this->directory.'/mosaic.yaml', <<<'YAML'
+            settings: {discovery_timeout: 4.0}
+            connections:
+              - {id: test, name: Test, prefix: ts, type: mcp, server: https://example.org, discovery: {interval: 1.0}}
+            YAML);
+        $config = $this->loader->load();
+        self::assertSame(4, $config->discoveryTimeout);
+        self::assertSame(1, $config->connections['test']->discovery->minutes);
+    }
+
     /** Invalid files must never silently become permissive. */
     #[DataProvider('invalidFiles')]
     public function testInvalidConfig(string $yaml): void
@@ -103,6 +117,9 @@ final class ConfigLoaderTest extends TestCase
     public static function invalidFiles(): iterable
     {
         yield 'unknown key' => ['settings: {polciy: permit}'];
+        yield 'unbounded discovery' => ['settings: {discovery_timeout: 0}'];
+        yield 'fractional discovery' => ['settings: {discovery_timeout: 1.5}'];
+        yield 'excessive discovery' => ['settings: {discovery_timeout: 31}'];
         yield 'wrong structure' => ['connections: {}'];
         yield 'cycle' => ['users: [{file: mosaic.yaml}]'];
         yield 'traversal' => ['users: [{file: ../outside.yaml}]'];

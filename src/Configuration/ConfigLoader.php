@@ -51,6 +51,7 @@ final readonly class ConfigLoader
             $security,
             AssistantSettings::fromConfig($root->settings->assistant ?? null, $this->files),
             UpdateSettings::fromConfig($root->settings->updates ?? null),
+            (int) ($root->settings->discovery_timeout ?? GatewayConfig::DEFAULT_DISCOVERY_TIMEOUT),
         );
     }
 

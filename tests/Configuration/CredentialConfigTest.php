@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Configuration;
 
 use App\Configuration\ConfigLoader;
+use App\Configuration\GatewayConfig;
 use App\Configuration\InvalidConfiguration;
 use App\Configuration\YamlFiles;
 use App\Storage\Vault;
@@ -45,6 +46,15 @@ final class CredentialConfigTest extends TestCase
     {
         unset($_ENV['TEST_MOSAIC_PROVIDER_SECRET']);
         (new Filesystem())->remove($this->directory);
+    }
+
+    /** A whole number with a decimal point is a valid integer in JSON Schema. */
+    public function testClaimLifetime(): void
+    {
+        $settings = self::SETTINGS;
+        $settings['oauth']['claims_ttl'] = 35.0;
+        $config = $this->load($settings, ['type' => 'bearer', 'providers' => [self::CLAIM]]);
+        self::assertSame(35, $config->security->ttl);
     }
 
     /** Exercise both the structural schema and the cross-field validation in the loader. */
@@ -137,7 +147,7 @@ final class CredentialConfigTest extends TestCase
     }
 
     /** Load each synthetic document in an isolated cache with no key material from the deployment. */
-    private function load(array $settings, array $auth, bool $shared = false, bool $vault = true): void
+    private function load(array $settings, array $auth, bool $shared = false, bool $vault = true): GatewayConfig
     {
         $connection = [
             'id' => 'weather', 'name' => 'Weather', 'prefix' => 'wt', 'type' => 'mcp',
@@ -148,6 +158,7 @@ final class CredentialConfigTest extends TestCase
         file_put_contents($this->directory.'/gateway.yaml', $yaml);
         $files = new YamlFiles($this->directory, new ArrayAdapter());
         $storage = new Vault($this->directory.'/vault', $vault ? base64_encode(random_bytes(32)) : null);
-        (new ConfigLoader($files, 'gateway.yaml', $storage))->load();
+
+        return (new ConfigLoader($files, 'gateway.yaml', $storage))->load();
     }
 }

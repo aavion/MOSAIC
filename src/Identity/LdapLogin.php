@@ -17,6 +17,12 @@ final readonly class LdapLogin
     {
     }
 
+    /** Probe only the read-only account. Do not query directory entries or test a user's password. */
+    public function checkBind(#[\SensitiveParameter] array $config): void
+    {
+        $this->connection($config);
+    }
+
     /** Reject empty passwords before LDAP can interpret a bind as anonymous. */
     public function authenticate(
         #[\SensitiveParameter] array $config,

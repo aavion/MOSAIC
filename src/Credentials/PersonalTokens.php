@@ -54,6 +54,10 @@ final readonly class PersonalTokens
         #[\SensitiveParameter] string $value,
     ): void {
         $scope = self::scope($caller, $service);
+        // Stored Basic credentials use URI escapes. A percent sign typed in the form is always literal.
+        if ('basic' === $service->auth->type) {
+            $value = str_replace('%', '%25', $value);
+        }
         $service->auth->headers($value);
         $this->vault->locked($scope, function () use ($scope, $code, $value) {
             $pending = $this->vault->get('credential-code', $scope);

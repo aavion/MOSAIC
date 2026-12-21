@@ -10,15 +10,18 @@ use App\Access\Principal;
 use App\Catalog\Catalog;
 use App\Catalog\Connection;
 use App\Catalog\DiscoveryOptions;
+use App\Catalog\Entry;
 use App\Configuration\ConfigLoader;
 use App\Configuration\GatewayConfig;
 use App\Configuration\YamlFiles;
+use App\Credentials\CredentialPlan;
 use App\Discovery\Discovery;
 use App\Discovery\McpUpstream;
 use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Gateway\ToolFailure;
 use App\Tests\Fixtures\Upstreams;
 use App\Version;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -66,6 +69,27 @@ final class DiscoveryTest extends TestCase
         self::assertSame('create_issue', $entry->operation->upstreamName);
         self::assertSame(Decision::Permit, $entry->access);
         self::assertSame('Done', $this->remote->execute($entry, new \stdClass())['result'][0]->text);
+    }
+
+    /** Distinguish an expired login from insufficient permission after a successful MCP handshake. */
+    #[TestWith([401, 'credentials_rejected'])]
+    #[TestWith([403, 'upstream_failure'])]
+    public function testCallRefusal(int $status, string $reason): void
+    {
+        $service = new Connection('git', 'Git', 'gh', $this->git->server, new Policy(), [], 'synthetic-key', $this->git->discovery,
+            auth: new CredentialPlan('bearer', [(object) ['type' => 'personal']]));
+        $tool = $this->discovery->operations($service, $this->alex)['gh_create_issue'];
+        $this->fixtures->callRejection = $status;
+        $before = $this->fixtures->requests;
+        try {
+            $this->remote->execute(new Entry($service, $tool, Decision::Permit), new \stdClass());
+            self::fail('MCP accepted a refused call.');
+        } catch (ToolFailure $error) {
+            self::assertTrue($error->accessDenied);
+            self::assertSame($reason, $error->getMessage());
+            self::assertSame(401 === $status ? 'credential_start' : null, $error->payload()['action'] ?? null);
+        }
+        self::assertSame(3, $this->fixtures->requests - $before);
     }
 
     /** Personal snapshots partition by caller and are refreshed at the configured interval. */

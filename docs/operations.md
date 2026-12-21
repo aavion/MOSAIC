@@ -8,8 +8,10 @@ or scheduled job is required.
 
 ## Install a release
 
-Use PHP 8.4.1 or later with LDAP and Sodium, and Composer 2. Install
-the versions in `composer.lock` from the release directory. Set
+Use PHP 8.4.1 or later with LDAP and Sodium. The
+[Apache and Nginx guide](web-server.md) covers both web servers.
+A production archive includes its dependencies. For a source checkout,
+use Composer 2 to install the versions in `composer.lock`. Set
 `APP_ENV=prod` and `APP_DEBUG=0` for both deployment and web requests.
 Supply a separate random `APP_SECRET` through the process environment.
 Set the [public origin](configuration.md#public-origin) in `DEFAULT_URI`
@@ -50,6 +52,27 @@ composer validate --strict --no-check-version
 Review the lock file diff and commit both files together. Use a new numeric
 version for every build. The development suffix in Composer is independent
 of the channels that receive the build.
+
+### Build a production archive
+
+Run `bin/build-release` from the root of a trusted checkout on Linux
+with Git, Bash, GNU tar, PHP and Composer 2. It builds the committed
+`HEAD` by default. You can pass a trusted Git revision as the only
+argument. The output is `var/dist/mosaic-<version>.tar.gz`. The build
+refuses to overwrite a file of the same name.
+
+The builder exports the application files, sets `APP_ENV=prod` in the
+packaged `.env` and keeps the selected update channel. It verifies
+the empty gateway profile and compares the installed package names and
+versions against the production lock. It runs `mosaic:validate` and
+`mosaic:doctor` in a separate extraction with disposable keys.
+The test data, runtime files, local profiles and developer tools stay
+outside the archive. The CI job builds the archive on PHP 8.4.
+Building an archive does not create a tag or publish it.
+
+Extract the archive into an empty directory on the target host.
+Create a writable `var/` for the application account before starting PHP.
+Follow the [installation steps](web-server.md#install-on-a-new-host).
 
 ### Publish a release
 
@@ -106,6 +129,20 @@ file after the change.
 Keep `composer.json` with the deployed application. Install from the new
 lock file and rebuild the production cache in the new release directory.
 Existing YAML and encrypted records need no conversion.
+For new or replacement Basic credentials, type a literal `user:pass` in
+the [browser form](authentication.md#basic-authentication). Configured
+values keep their previous URI encoding.
+
+Review [newly supported OpenAPI inputs](openapi-inputs.md) before switching
+code. Empty tool lists and broad glob selectors can admit additional
+operations under existing group rules. Run `mosaic:discover` with
+`--report --dry-run` for representative local users in the candidate
+release. Use explicit selectors where each new operation needs approval.
+
+The first lookup after upgrading from 0.1.9 builds a fresh catalog, including
+for services with interval zero. The new cache stores one version per service
+and owner. Keep the old release's disposable cache separate and retire it
+with that release. A YAML change alone needs no cache clear.
 
 If you enabled `ask`, review the [assistant limits](assistant.md#limits-and-model-contract).
 It now sends the full eligible catalog by default. Set `max_candidates: 32`
@@ -125,15 +162,53 @@ documents. Review any skipped operations. `mosaic:doctor` checks the same
 configuration, reads back a temporary cache entry and tests lock exclusion.
 With `MOSAIC_VAULT_KEYS` set it also writes and consumes a temporary
 encrypted record. The vault check is skipped when keys are absent.
-A failed check returns a nonzero exit code. Neither command contacts an
-upstream or verifies previously saved credentials.
+A failed check returns a nonzero exit code. Both commands stay offline by
+default. Local checks do not verify previously saved credentials.
 
 Check `GET /readyz` for HTTP 200. Then fetch `/openapi.json` with a
 test account and check for an expected tool. The default empty configuration
 can pass readiness. If the catalog differs from the CLI result, check the
 environment passed to PHP by the web server.
 
+### Probe a configured service or login provider
+
+Use the following options only when you want MOSAIC to contact the
+configured destinations. The probes run after the local checks pass.
+The command reports each result without printing URLs, credentials,
+identities, tool names or provider error messages.
+
+```sh
+php bin/console mosaic:doctor --connectivity=git --user=local-alex
+php bin/console mosaic:doctor --catalog=git --user=local-alex
+php bin/console mosaic:doctor --provider
+```
+
+- `--connectivity` sends one anonymous HTTPS `HEAD` to the server of a
+  visible service. It checks reachability only. A redirect or a request
+  for authentication can pass. No redirects are followed. A service that
+  rejects `HEAD` with 405 also passes. Each probe allows five seconds.
+- `--catalog` requires at least one operation visible to the local user.
+  For remote discovery it resolves the user's configured upstream
+  credentials and fetches a complete listing within
+  `settings.discovery_timeout`. Local specifications and declared tools
+  stay offline. Held operations count as visible. The check never runs
+  a tool or replaces a cached catalog.
+- `--provider` checks the configured [login provider](identity.md).
+  OIDC checks discovery metadata and verification keys. OAuth sends
+  anonymous `HEAD` requests to the authorization, token and user info
+  endpoints. LDAP binds the configured reader over LDAPS without
+  searching for users. A missing provider fails the check. Test a full
+  login separately.
+
+Combine the options to check several aspects of one deployment. Both
+service checks require a local user ID and a configured service ID.
+Unknown or inaccessible services fail without contacting that service.
+
 ## Publish configuration through Semaphore
+
+Try the [local Ansible example](examples/ansible/README.md) in a disposable
+checkout. It previews candidates, checks two users' access and rolls back an
+approved change using a separate configuration.
 
 Run one Ansible deployment at a time. Render Jinja templates on the
 deployment side. Use environment references for secrets and

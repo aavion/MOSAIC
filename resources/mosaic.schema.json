@@ -8,6 +8,7 @@
             "additionalProperties": false,
             "properties": {
                 "public_url": {"$ref": "#/$defs/origin"},
+                "discovery_timeout": {"type": "integer", "minimum": 1, "maximum": 30},
                 "oauth": {"$ref": "#/$defs/oauth"},
                 "assistant": {"$ref": "#/$defs/assistant"},
                 "updates": {"$ref": "#/$defs/updates"},
@@ -396,7 +397,7 @@
                 {
                     "properties": {
                         "type": {"const": "string"},
-                        "format": {"enum": ["date", "date-time", "email", "uuid", "ipv4", "ipv6"]},
+                        "format": {"enum": ["date", "date-time", "email", "uri", "uuid", "ipv4", "ipv6"]},
                         "enum": {"$ref": "#/$defs/choices", "items": {"type": "string"}},
                         "default": {"type": "string"},
                         "minLength": {"type": "integer", "minimum": 0},

@@ -30,12 +30,13 @@ final readonly class HttpExecutor
 
         try {
             $tool = $entry->operation;
-            $path = $tool->mapping?->path($tool->path, $arguments) ?? $tool->path;
+            $path = $tool->mapping?->target($tool->path, $arguments) ?? $tool->path;
             $options = array_replace_recursive($options, $this->parameters($tool, $arguments));
             $response = $this->client->request($tool->method, rtrim($service->server, '/').$path, $options);
-            if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+            $status = $response->getStatusCode();
+            if ($status < 200 || $status >= 300) {
                 $response->cancel();
-                throw new ToolFailure('upstream_rejected', 502);
+                throw $service->rejection($status, 'upstream_rejected');
             }
             $body = $this->read($response);
             $result = '' === $body ? null : json_decode($body, depth: 64, flags: JSON_THROW_ON_ERROR);
@@ -53,7 +54,7 @@ final readonly class HttpExecutor
             return 'GET' === $tool->method ? ['query' => (array) $arguments] : ['json' => $arguments];
         }
 
-        $options = ['query' => $tool->mapping->query($arguments)];
+        $options = [];
         if ($tool->mapping->hasBody && property_exists($arguments, 'body')) {
             // The HttpClient json option treats a null value as an omitted request body.
             $options['body'] = json_encode($arguments->body, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);

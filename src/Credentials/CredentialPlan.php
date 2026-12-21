@@ -60,6 +60,7 @@ final readonly class CredentialPlan
             'token' => ['Authorization' => 'Token '.$value],
             'basic' => ['Authorization' => 'Basic '.base64_encode($this->login($value))],
             'custom' => [$this->header => $value],
+            default => throw new ToolFailure('invalid_upstream_credential'),
         };
     }
 

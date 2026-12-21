@@ -96,6 +96,9 @@ final class Runner
             'skipped' => $skipped,
             'retryable' => false,
         ];
+        if ($action = $error->credentialAction()) {
+            $details['credential_action'] = $action;
+        }
         if ('workflow_failed' === $error->getMessage()) {
             $details['nested'] = $error->payload();
         }

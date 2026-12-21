@@ -11,6 +11,8 @@ use App\Catalog\Connection;
 /** A validated snapshot for a single request or console invocation. */
 final readonly class GatewayConfig
 {
+    public const DEFAULT_DISCOVERY_TIMEOUT = 10;
+
     /**
      * @param array<string, Principal> $accounts Keyed by the SHA-256 digest of a random API key.
      * @param array<string, Connection> $connections
@@ -24,6 +26,7 @@ final readonly class GatewayConfig
         public SecuritySettings $security = new SecuritySettings(),
         public ?AssistantSettings $assistant = null,
         public UpdateSettings $updates = new UpdateSettings(),
+        public int $discoveryTimeout = self::DEFAULT_DISCOVERY_TIMEOUT,
     ) {
     }
 

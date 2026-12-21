@@ -119,6 +119,7 @@ final class DoctorCommandTest extends TestCase
             new ValidateCommand($loader, new Importer()),
             $discardWrites ? new NullAdapter() : $this->cache,
             $this->locks, $vault, null !== $key,
+            static fn () => throw new \LogicException('Unexpected network probe.'),
         ));
     }
 }

@@ -17,6 +17,12 @@ final class ToolFailure extends \RuntimeException
         parent::__construct($reason);
     }
 
+    /** Only gateway-generated setup instructions may accompany partial results. */
+    public function credentialAction(): ?array
+    {
+        return 'credential_start' === ($this->details['action'] ?? null) ? $this->details : null;
+    }
+
     /** Preserve the same structured error on both transports. */
     public function payload(): array
     {

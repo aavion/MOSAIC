@@ -10,6 +10,8 @@ use App\Gateway\ToolFailure;
 /** Convert one OpenAPI operation into the public argument contract and private HTTP mapping. */
 final readonly class OperationBuilder
 {
+    private const SCALARS = ['string', 'number', 'integer', 'boolean'];
+
     public function __construct(private References $references, private bool $requiresResponses)
     {
     }
@@ -42,7 +44,7 @@ final readonly class OperationBuilder
 
         return [
             'description' => $description, 'method' => strtoupper($method), 'path' => $path,
-            'mapping' => new HttpMapping($locations['path'], $locations['query'], $body),
+            'mapping' => new HttpMapping($locations['path'], $locations['query'], $body, $locations['arrays']),
             'inputSchema' => $schema,
         ];
     }
@@ -51,7 +53,7 @@ final readonly class OperationBuilder
     private function parameters(\stdClass $item, \stdClass $operation): array
     {
         $properties = $required = [];
-        $locations = ['path' => [], 'query' => []];
+        $locations = ['path' => [], 'query' => [], 'arrays' => []];
         $parameters = $this->index($operation) + $this->index($item);
         foreach ($parameters as $parameter) {
             $name = $parameter->name;
@@ -60,8 +62,8 @@ final readonly class OperationBuilder
                 throw new ToolFailure('unsupported_parameter', 503);
             }
             $schema = $this->references->schema($parameter->schema ?? null);
-            if (!in_array($schema->type ?? null, ['string', 'number', 'integer', 'boolean'], true)) {
-                throw new ToolFailure('unsupported_parameter_type', 503);
+            if (!in_array($schema->type ?? null, self::SCALARS, true)) {
+                $locations['arrays'][$name] = $this->queryArray($parameter, $schema);
             }
             if (!isset($schema->description) && is_string($parameter->description ?? null)) {
                 $schema->description = $parameter->description;
@@ -74,6 +76,20 @@ final readonly class OperationBuilder
         }
 
         return [$properties, $required, $locations];
+    }
+
+    /** Return the form explode flag. Empty query arrays have no unambiguous representation. */
+    private function queryArray(\stdClass $parameter, \stdClass $schema): bool
+    {
+        if ('query' !== $parameter->in || 'array' !== ($schema->type ?? null)
+            || !in_array($schema->items->type ?? null, self::SCALARS, true)) {
+            throw new ToolFailure('unsupported_parameter_type', 503);
+        }
+        if (!property_exists($schema, 'minItems') || in_array($schema->minItems, [0, 0.0], true)) {
+            $schema->minItems = 1;
+        }
+
+        return $parameter->explode ?? true;
     }
 
     /** Disallow duplicates in a single declaration before merging the two scopes. */

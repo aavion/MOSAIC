@@ -25,6 +25,8 @@ final class Catalog
     private array $loaded = [];
     /** @var array<string, string> Errors encountered during a cross-service search. */
     private array $unavailable = [];
+    /** @var array<string, array> Setup actions for visible services that could not be searched. */
+    public private(set) array $credentialActions = [];
     /** @var array<string, Connection> Credentials resolved for this request only. */
     private array $targets = [];
 
@@ -131,21 +133,23 @@ final class Catalog
     /** A single service reports errors directly. Cross-service requests keep healthy results. */
     public function entries(?string $service = null, ?Deadline $deadline = null): iterable
     {
-        if (null !== $service && !isset($this->services[$service])) {
-            throw new ToolFailure('unknown_service', 404);
+        if (null !== $service) {
+            yield from $this->load($this->service($service), $deadline);
+
+            return;
         }
+
+        $deadline = new Deadline(error: 'discovery_timeout', seconds: $this->config->discoveryTimeout, parent: $deadline);
         foreach ($this->services as $item) {
-            if (null !== $service && $item['id'] !== $service) {
-                continue;
-            }
-            $deadline?->remaining();
+            // A spent network budget still permits cached and local results.
             try {
                 yield from $this->load($this->config->connections[$item['id']], $deadline);
             } catch (ToolFailure $error) {
-                if (null !== $service) {
-                    throw $error;
+                if ($action = $error->credentialAction()) {
+                    $this->credentialActions[$item['id']] = $action;
                 }
-                $this->unavailable[$item['id']] = $error->getMessage();
+                $this->unavailable[$item['id']] = $deadline->expired() && !$error->accessDenied && $error->status >= 500
+                    ? 'discovery_timeout' : $error->getMessage();
             }
         }
     }
@@ -162,7 +166,8 @@ final class Catalog
         $service = $options['service'] ?? null;
         $search = $options['search'] ?? null;
         $offset = $options['offset'] ?? 0;
-        $limit = $options['limit'] ?? 25;
+        $offset = $offset >= PHP_INT_MAX ? PHP_INT_MAX : (int) $offset;
+        $limit = (int) ($options['limit'] ?? 25);
         if (null === $service && null === $search) {
             return ['total' => count($this->services), 'items' => array_slice(array_values($this->services), $offset, $limit)];
         }
@@ -178,7 +183,8 @@ final class Catalog
             }
         }
 
-        return ['total' => $total, 'items' => $items, 'unavailable' => (object) $this->unavailable];
+        return ['total' => $total, 'items' => $items, 'unavailable' => (object) $this->unavailable]
+            + ($this->credentialActions ? ['credential_actions' => $this->credentialActions] : []);
     }
 
     /** Never cache permission decisions across requests. */

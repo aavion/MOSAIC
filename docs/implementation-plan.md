@@ -152,6 +152,113 @@ The development series is still pending review.
 download link and the stable default. See the [release checks](review.md#release-notifications)
 and [operator settings](configuration.md#release-notifications).
 
+## 9. Review upstream changes and automate configuration (0.2.x-dev)
+
+- [x] Add a read-only `mosaic:discover --candidates` report for accessible
+  operations outside the current selectors. Report unsupported names with
+  safe reasons. Keep `--diff` for changes to selected tools. Never grant
+  access, publish a catalog or modify YAML during a candidate review.
+- [x] Provide a runnable Ansible playbook, Jinja template and sample
+  Semaphore variables. Preview changes, validate before publishing and
+  demonstrate rollback. Keep the approval of new tools explicit.
+- [x] Offer an optional compact OpenAPI document containing the gateway
+  operations and explicitly published root tools. Keep the full document
+  available. Verify both modes with a catalog of at least 1,000 tools.
+- [x] Measure cold searches across several services. Apply a shared time
+  budget to discovery, preserve healthy results and report unavailable
+  services. Verify bounds on elapsed time and upstream request counts.
+- [x] Use reports from real specifications to prioritize additional input
+  formats, parameter styles and schema composition. Test each supported
+  contract through MCP, direct HTTP and generated OpenAPI.
+- [x] Extend operator diagnostics with opt-in connectivity, provider and
+  catalog checks. Keep default validation offline and redact credentials.
+- [x] Bound storage for superseded catalogs, including manual refresh
+  services. Preserve active snapshots and unrelated users' entries.
+
+**Exit check** Add a new upstream operation while an allowlist is active.
+An operator can review it without exposing it through MCP, OpenAPI or
+`ask`. Deploy the reviewed change, exercise it as two users and roll back.
+A failing upstream or invalid candidate must not replace a working catalog.
+
+**Local verification** Run `php bin/phpunit --filter DiscoveryCandidatesTest`
+to check CLI output, permissions, cache isolation, MCP, OpenAPI and the
+catalog sent to `ask` before approval, after approval and after rollback.
+The [Ansible example](examples/ansible/README.md) passed preview, apply,
+repeat apply and rollback with Ansible Core 2.20.1 in a disposable checkout.
+Invalid selections and specifications left the active profile unchanged.
+The Semaphore test is part of phase 10.
+
+The [discovery measurements](review.md#phase-9-discovery-checks) cover both
+document sizes, eight delayed HTTPS services and the storage used after
+credential rotation. The [OpenAPI input report](openapi-inputs.md#offline-import-checks)
+records two public specifications. Run `php bin/phpunit` for the transport,
+cache, import and diagnostic tests. The
+[operator probes](operations.md#probe-a-configured-service-or-login-provider)
+were verified with simulated providers and an isolated vault.
+
+## 10. Verify real integrations (0.3.x-dev)
+
+- [ ] Complete the outstanding phase 6 Authentik test. Exercise DCR, OIDC,
+  PKCE, refresh, revocation and group removal with a dedicated test user.
+  Check token exchange only where the provider supports it.
+- [ ] Connect ChatGPT and Aster. Verify discovery, tool selection and calls
+  with a real MCP upstream and an OpenAPI service, including Grav.
+- [x] Follow the personal credential flow from a missing token through
+  browser entry, successful use, replacement and deletion. Two local
+  MOSAIC instances exercised MCP and OpenAPI over HTTPS.
+- [ ] Exercise `ask` through Open WebUI and LiteLLM with Luna. Compare
+  plain and structured replies, check prompt reuse and select the correct
+  Grav instance using the supplied context. Keep knowledge sources external.
+- [ ] Run the phase 9 example in Semaphore with a test inventory. Confirm
+  that invalid configurations leave the active files intact.
+
+Use the [integration checklist](acceptance.md) for each run. The
+[local credential results](review.md#local-https-credential-acceptance)
+cover the browser and both transports. The four live checks remain open.
+
+**Exit check** Record the client and provider versions, expected permissions
+and observed results. Keep credentials, personal data and private catalogs
+out of the report. Record skipped integrations separately.
+
+## 11. Review the beta (0.9.x-beta)
+
+- [ ] Review the complete implementation, including authorization at each
+  entry point, credential handling, cache isolation and partial workflow
+  failures. Add a regression test for each correction.
+- [x] Introduce PHPStan and a consistent formatting check. Review maintenance,
+  licenses and advisories for direct and transitive dependencies.
+- [x] Measure concurrent use by multiple principals across several services.
+- [ ] Verify the GitHub Actions matrix on all supported PHP versions.
+
+**Local verification** The [quality checks](quality.md) and
+[concurrent tests](load-testing.md) can run before the external acceptance
+tests. The 0.2.0 review covered access checks, catalog isolation, credential
+recovery and partial workflow failures. The full beta review and the
+hosted CI run remain open.
+
+**Exit check** Resolve release-blocking findings, record remaining limitations
+and verify the candidate from a clean checkout in CI.
+
+## 12. Publish the first stable release (1.0.0)
+
+- [x] Document [Apache and Nginx setup](web-server.md), common configurations,
+  updates, migrations and rollback.
+- [ ] Publish the documentation on the project site.
+- [x] Prepare a versioned archive with production dependencies. Exclude
+  local settings, credentials, caches, logs and development tools.
+- [x] Automate [archive checks](operations.md#build-a-production-archive)
+  and rehearse a local upgrade, rollback and backup restore.
+- [ ] Automate release tagging and publication to the download page.
+  Verify the Composer version and channel metadata against the same artifact.
+
+**Local verification** The [0.2.0 rehearsal](review.md#archive-upgrade-and-rollback)
+used isolated directories on one host. Repeat it with the release candidate
+on a clean host before publication.
+
+**Exit check** Install the archive on a clean host, validate a representative
+configuration, restore a backup and test an upgrade and rollback. Verify
+the download link and the combined changelog from a previous build.
+
 ## Optional extensions after the first release
 
 - [ ] Add isolated stdio processes only on hosts that permit subprocesses.
@@ -159,3 +266,5 @@ and [operator settings](configuration.md#release-notifications).
 - [ ] Add an optional database backend against the same persistence tests.
   Verify shared locks, cache and one-time actions across two instances before
   documenting multi-instance support.
+- [ ] Evaluate embedding-based catalog search, richer workflow controls,
+  webhooks and event triggers against demonstrated use cases.

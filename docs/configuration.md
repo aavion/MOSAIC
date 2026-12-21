@@ -170,11 +170,13 @@ names fail discovery for the service.
 ### Map an operation to arguments
 
 The importer reads `paths` in OpenAPI 3.0.x and 3.1.x documents. It supports
-GET, POST, PUT, PATCH and DELETE. Use scalar path and query arguments by
-name. A path parameter must fill a whole segment. A parameter on an operation
-overrides one with the same name and location on its path. Put a JSON request
-payload under `body` for methods other than GET. The gateway rejects ambiguous
-names across locations. These are the MCP arguments for the tracker example.
+GET, POST, PUT, PATCH and DELETE. A scalar path argument must fill a whole
+segment. Query parameters accept scalars and nonempty arrays of scalars
+in form style, with repeated names or comma-separated values. A parameter
+on an operation overrides one with the same name and location on its path.
+Put a JSON request payload under `body` for methods other than GET.
+The gateway rejects ambiguous names across locations. These are the MCP
+arguments for the tracker example.
 
 ```text
 call {"tool":"tr_list_issues","arguments":{"project":"mosaic","state":"open"}}
@@ -193,9 +195,13 @@ MCP, OpenAPI and declared HTTP tools share the same validation rules. Use
 typed objects, arrays with `items`, strings, numbers, integers and booleans.
 Supported constraints include required fields, boolean `additionalProperties`,
 size and numeric bounds, `multipleOf` and scalar enums. Supported string
-formats are `date`, `date-time`, `email`, `uuid`, `ipv4` and `ipv6`.
+formats are `date`, `date-time`, `email`, `uri`, `uuid`, `ipv4` and `ipv6`.
 Scalar defaults are descriptive. MOSAIC never fills in omitted arguments.
 The [schema](../resources/mosaic.schema.json) lists the accepted keywords.
+
+See the [OpenAPI input guide](openapi-inputs.md) for query serialization,
+compatible `allOf` combinations and the effective bounds of `int32` and
+`int64`. The latter is limited to integers between −(2⁵³−1) and 2⁵³−1.
 
 OpenAPI inputs may reference local entries in `components.parameters`,
 `components.requestBodies` and `components.schemas`. References must stand
@@ -207,34 +213,81 @@ publication of the entire new snapshot.
 
 ## Refresh and export
 
-A search, service lookup or OpenAPI request loads the relevant catalogs.
+A search, service lookup or full OpenAPI request loads the relevant catalogs.
 The default refresh interval is 60 minutes. Zero keeps a successful listing
 until manual refresh or cache loss. A change to a local specification takes
 effect even at interval zero. The next lookup reimports that service without
-using its previous revision as a fallback. Personal cache keys include the caller,
-groups and upstream credential version. Use `shared` only if every caller
-sees the same upstream definition. Access checks always run locally.
-If a refresh receives HTTP 401 or 403, MOSAIC discards that snapshot.
-A dry run reports the refusal without changing the cache.
+using its previous revision as a fallback.
+
+MOSAIC keeps one listing per service and user. A change to the user's groups,
+the upstream address or the credential invalidates the previous listing for
+that context. A successful discovery replaces the old version in place.
+Use `shared` only if every caller sees the same upstream definition. This
+uses one listing per service. Access checks always run locally. If discovery
+receives HTTP 401 or 403, MOSAIC discards the matching snapshot. A dry
+run reports the refusal without changing the cache. A rejected tool call
+leaves the listing intact. A 401 can offer the [personal credential form](authentication.md#manage-a-personal-credential).
+
+### Limit discovery across services
+
+Set `settings.discovery_timeout` to an integer from 1 to 30 seconds. The
+default is 10 seconds. This example gives discovery four seconds.
+
+```yaml
+settings:
+  discovery_timeout: 4
+```
+
+All remote lookups for a search, a full OpenAPI document or an `ask`
+catalog share this budget, including credential exchange and MCP pagination.
+Services are visited in configuration order. After expiry, the gateway can
+still use local tools and valid cached results. It starts no further remote
+discovery. Search lists missing services under `unavailable`, OpenAPI uses
+`x-unavailable` and `ask` marks its catalog as partial. A timeout uses the
+code `discovery_timeout`. A later request reuses completed listings.
+Single-service requests retain their own transport limits. Local processing
+and response encoding can take additional time.
+
+### Review a listing
 
 ```sh
 php bin/console mosaic:discover git --user=local-alex --report --dry-run
 php bin/console mosaic:discover git --user=local-alex --diff --dry-run
+php bin/console mosaic:discover git --user=local-alex --candidates
 php bin/console mosaic:discover git --user=local-alex --format=yaml
 php bin/console mosaic:discover --user=local-alex --format=json
 ```
 
-The command requires a local user ID and applies the current selectors and
-permissions. A single service produces a reusable `tools` list. Without a
-service, output is keyed by service ID.
+The command requires a local user ID. The default export for one service
+produces a reusable `tools` list of visible, selected operations. Without
+a service, output is keyed by service ID. Choose at most one report mode.
 
 - `--report` shows qualified tools, access decisions and input schemas. The
   `unsupported` list pairs visible upstream names with a reason code.
 - `--diff` compares with the cached catalog under the current access rules.
   It lists added, removed and changed upstream names. Changes include
   descriptions, schemas and execution mappings.
-- `--dry-run` preserves the cached catalog. Remote services still receive a
-  request. Use it with either `--report` or `--diff` to preview a refresh.
+- `--candidates` lists upstream names outside all selectors. The user must
+  be able to see the service and at least one selector must allow discovery.
+  The command always reads the current source without replacing the cache.
+  A candidate stays in the report across refreshes until a selector matches
+  it or the upstream removes it. With no selectors, the report is empty.
+
+Use `--dry-run` to preview an export, report or diff without replacing the
+cached catalog. Remote services still receive a request.
+
+For example, if the only selector is `list_*` and the upstream offers
+`list_issues` and `create_issue`, the command reports one candidate.
+
+```yaml
+candidates:
+  - name: create_issue
+unsupported: []
+```
+
+Unsupported candidates have a name and a reason code in `unsupported`.
+Review names individually before adding them to `tools`. A held, denied or
+hidden tool already matches a selector and stays out of this report.
 
 For Semaphore, capture the default single-service YAML output in a temporary
 file. Check the exit status and review the selectors. Store the approved
@@ -246,9 +299,8 @@ fails because importing an empty list would enable every discovered name.
 
 A request holding the catalog lock refreshes it synchronously. Other readers
 can use a complete snapshot for up to five minutes after expiry. Cold readers
-receive a retryable error. A search across services reports failures under
-`unavailable`. OpenAPI uses `x-unavailable`. Restarting PHP or clearing the
-Symfony container is unnecessary for changes to the gateway YAML.
+receive a retryable error. Restarting PHP or clearing the Symfony
+container is unnecessary for changes to the gateway YAML.
 
 ## Combine tools
 
@@ -352,11 +404,19 @@ Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 | `GET /healthz` | Process liveness |
 | `GET /readyz` | Local configuration and environment validation |
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |
-| `GET /openapi.json` | Private OpenAPI 3.0.3 document for this caller |
+| `GET /openapi.json` | Full OpenAPI 3.0.3 document for this caller |
+| `GET /openapi.json?mode=compact` | Gateway actions and permitted root tools only |
 | `POST /api/{operation}` | One of the five gateway tools or the optional `ask`, with a JSON object |
 | `POST /api/tools/{qualifiedName}` | Direct call with the operation's JSON arguments |
 | `GET` and `POST /credentials` | [Personal credential form](authentication.md#manage-a-personal-credential) on the configured HTTPS origin |
 | `/.well-known/*` and `/oauth/*` | [Metadata, client registration, consent and grants](oauth-engine.md) when OAuth is enabled |
+
+For clients with an operation limit, import `/openapi.json?mode=compact`.
+This view mirrors MCP discovery, including `ask` when enabled, without
+contacting upstream services. Use `/api/list`, `/api/help` and `/api/call`
+to find, inspect and call other tools. The full view remains available at
+`/openapi.json` or `/openapi.json?mode=full`. Both views require a bearer
+token and use the caller's current permissions. Other modes return HTTP 400.
 
 Use `{}` for operations without inputs. The gateway limits requests to 256 KiB
 and 120 attempts per minute per client IP. HTTP responses and individual MCP
