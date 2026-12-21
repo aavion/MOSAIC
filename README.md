@@ -85,10 +85,12 @@ The [operations guide](docs/operations.md) covers installation, backup and
 recovery. The footer, MCP and OpenAPI use the same
 [project version](docs/operations.md#project-version).
 
-Open the URL printed by the CLI for the public status page. By default,
-the server sends the installed version and optional channel suffix to
-the MOSAIC release service once a day when the page is visited. You can [change the channel
-or disable checks](docs/configuration.md#release-notifications).
+Open the URL printed by the CLI for the public status page. The first
+visit checks for updates. By default, later visits reuse a successful
+result for eight hours. Click the version in the footer to check sooner.
+Checks send the installed version and optional channel suffix to the
+MOSAIC release service. You can [change the interval or channel, or
+disable checks](docs/configuration.md#release-notifications).
 Use the local `/healthz` and `/readyz` probes for monitoring. Follow the
 [configuration guide](docs/configuration.md) to create a local API key, add
 a service and inspect the resulting OpenAPI document.

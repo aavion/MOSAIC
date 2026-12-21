@@ -2,7 +2,9 @@
 
 Choose one login provider under `settings.oauth.provider`. Local bearer keys
 continue to work independently. Configure the [vault](storage.md) first.
-Use the external HTTPS origin as `public_url`, without a path or trailing slash.
+Set the [public HTTPS origin](configuration.md#public-origin) in `DEFAULT_URI`
+or use `settings.public_url` as shown below. A nonempty `DEFAULT_URI` takes
+precedence. Register the callback on the selected origin.
 Set secrets in the server environment and use whole `%env(NAME)%` references.
 
 For OpenID Connect (OIDC) or OAuth, register MOSAIC as a confidential web

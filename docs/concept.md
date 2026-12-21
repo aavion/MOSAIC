@@ -191,6 +191,11 @@ No container rebuild or global cache clear is required for gateway YAML.
 
 ## Identity and credentials
 
+Use a fixed [public HTTPS origin](configuration.md#public-origin) for OAuth
+and personal credentials. A nonempty `DEFAULT_URI` overrides
+`settings.public_url`. Generate public links and select the allowed MCP
+host from the same origin. Local API keys on loopback need no origin.
+
 MOSAIC serves as the OAuth authorization server for clients and protects its
 own resource endpoint. Support authorization code with PKCE, dynamic client
 registration (DCR), discovery metadata, explicit consent per client, exact
@@ -229,12 +234,17 @@ for authentication, consent and credential entry. Every browser page
 shows the project name and version in its footer. MCP and OpenAPI use the
 same version from `composer.json`.
 
-Only the public HTML status page checks for updates. The server sends
-the project name and installed numeric version. Only `MOSAIC_UPDATE_CHANNEL`
-selects the channel. A missing or empty value selects `stable`. All other
-channels add a suffix to the version. The release service selects the
-latest approved build and combines the changes. MOSAIC shows the notes
-and optional download link only for a newer build on that channel.
+Only the public HTML status page checks for updates. With valid configuration
+and checks enabled, page visits refresh the result when the interval expires.
+The default interval is eight hours. Clicking the footer version requests
+an immediate check. Repeated clicks share the result for 30 seconds.
+
+The server sends the project name and installed numeric version.
+Only `MOSAIC_UPDATE_CHANNEL` selects the channel. A missing or empty
+value selects `stable`. All other channels add a suffix to the version.
+The release service selects the latest approved build and combines the
+changes. MOSAIC shows the notes and optional download link only for a
+newer build on that channel.
 Cache results by source, version and channel. Keep the last valid result
 on failure. Local probes and the `status` tool run independently.
 

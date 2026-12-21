@@ -19,17 +19,14 @@ final readonly class SecuritySettings
     }
 
     /** Require an explicit deployment origin so request headers cannot select redirect URLs. */
-    public static function fromConfig(?\stdClass $settings, ?Vault $vault): self
+    public static function fromConfig(?\stdClass $settings, ?Vault $vault, ?string $defaultUri = null): self
     {
-        $origin = $settings->public_url ?? null;
-        if (null !== $origin) {
-            self::url($origin);
-        }
+        $origin = self::publicOrigin($defaultUri, $settings->public_url ?? null);
         if (!isset($settings->oauth)) {
             return new self($origin);
         }
         if (!$origin || !$vault?->configured()) {
-            throw new InvalidConfiguration('OAuth requires settings.public_url and a configured vault.');
+            throw new InvalidConfiguration('OAuth requires DEFAULT_URI or settings.public_url and a configured vault.');
         }
         $oauth = $settings->oauth;
         $provider = self::resolve($oauth->provider);
@@ -40,6 +37,24 @@ final readonly class SecuritySettings
 
         return new self($origin, $provider, isset($oauth->exchange) ? self::resolve($oauth->exchange) : null,
             array_map('strtolower', $oauth->redirect_hosts ?? []), $oauth->claims_ttl ?? 60);
+    }
+
+    /** Match Symfony's request origin format, including its omission of the default HTTPS port. */
+    private static function publicOrigin(?string $env, ?string $yaml): ?string
+    {
+        $url = null === $env || '' === $env ? $yaml : $env;
+        if (null === $url) {
+            return null;
+        }
+
+        if (strlen($url) > 2048 || !preg_match('/\Ahttps:\/\/([a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?\z/', $url, $parts)
+            || !filter_var($url, FILTER_VALIDATE_URL) || 0 === (int) ($parts[2] ?? 443)) {
+            throw new InvalidConfiguration('Invalid security endpoint. Use an HTTPS origin for DEFAULT_URI or settings.public_url.');
+        }
+
+        $port = (int) ($parts[2] ?? 443);
+
+        return 'https://'.strtolower($parts[1]).(443 === $port ? '' : ':'.$port);
     }
 
     /** A provider or mapping change invalidates prior sessions and pending login requests. */

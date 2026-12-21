@@ -11,8 +11,8 @@ Keep the default installation for local keys and static upstream credentials.
 It needs no vault. For external login or personal credentials, use HTTPS and
 a persistent [local vault](storage.md) on a single Linux host.
 
-1. Choose one external HTTPS origin. Set `DEFAULT_URI` and
-   `settings.public_url` to that value, without a path or trailing slash.
+1. Set the [public HTTPS origin](configuration.md#public-origin) in
+   `DEFAULT_URI` or use the YAML fallback `settings.public_url`.
    Serve only `public/` from the web server. Pass the Authorization header
    to PHP and restrict trusted proxy headers to your reverse proxy.
 2. Generate a [vault key](storage.md#configure) and set `MOSAIC_VAULT_KEYS`

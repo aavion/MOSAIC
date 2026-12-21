@@ -51,6 +51,14 @@ footer {
     text-align: right;
 }
 
+footer button {
+    all: unset;
+    display: inline-block;
+    margin-block: -.875rem;
+    padding-block: .875rem;
+    cursor: pointer;
+}
+
 footer pre {
     margin: 0;
     color: #384459;
@@ -143,7 +151,7 @@ button {
 }
 
 button svg { width: 1.33em; }
-button:is(:hover, :active) {
+main button:is(:hover, :active) {
     background: var(--ink);
     color: white;
     border-color: var(--ink);
@@ -176,8 +184,8 @@ button:is(:hover, :active) {
 /* .notice h1 { font-size: max(2.5rem, 7cqw); }
 .notice p { font-size: max(1.25rem, 2cqw); } */
 .notice a { margin-left: 2.1em; }
-.overview h1 { font-size: 9.35cqw; }
-.overview > p { font-size: max(1.125rem, 2.5cqw); }
+/* .overview h1 { font-size: 9.35cqw; } */
+/* .overview > p { font-size: max(1.125rem, 2.5cqw); } */
 .overview .copyright { margin: 0; font-size: .8rem; text-align: right; }
 
 .overview form {
@@ -194,6 +202,9 @@ button:is(:hover, :active) {
     color: #384459;
     font-variant-numeric: tabular-nums;
 }
+
+.overview .update-feedback { margin-top: 1em; font-size: .9em; }
+.update-feedback:empty { display: none; }
 
 .updates {
     margin-top: 1.5em;

@@ -36,11 +36,10 @@ MOSAIC_ALEX_HASH=replace_with_verifier
 ```
 
 Use a new random key per account. Passwords are unsuitable for these verifiers.
-Set `DEFAULT_URI` to the public HTTPS origin when serving a different hostname.
-MCP accepts localhost, loopback and that configured host. Forward the
-Authorization header from the web server to PHP. Keep secrets in the process
-environment or `.env.local`. Check that PHP receives the same values through
-both the CLI and the web server.
+For MCP on another host, set the [public origin](#public-origin).
+Forward the Authorization header from the web server to PHP. Keep secrets
+in the process environment or `.env.local`. Check that PHP receives the same
+values through both the CLI and the web server.
 
 ```sh
 php bin/console mosaic:validate
@@ -55,6 +54,27 @@ Use the local server's actual URL and a trusted development certificate.
 The example uses a reserved domain. Search and help work offline. To execute
 `wt_forecast`, replace the server URL with your own compatible endpoint.
 For MCP clients, set the URL to `/mcp` and configure the same bearer key.
+
+## Public origin
+
+Local API keys work on loopback without a public origin. OAuth and personal
+credentials require a fixed HTTPS origin. Use a host and an optional port.
+Omit any path, trailing slash, query string or fragment.
+
+Set the origin in the server environment or `.env.local`.
+
+```dotenv
+DEFAULT_URI=https://gateway.example.org
+```
+
+If `DEFAULT_URI` is unset or empty, MOSAIC uses `settings.public_url` from
+the gateway YAML. A nonempty `DEFAULT_URI` takes precedence. If you keep
+both settings, the YAML value must still pass schema validation.
+
+MOSAIC uses the selected origin for public links, including OAuth callbacks
+and credential forms. MCP accepts the selected host in addition to
+`localhost` and loopback addresses. Symfony's CLI router uses `DEFAULT_URI`
+and falls back to `http://localhost` independently of the gateway YAML.
 
 ## Declare services
 
@@ -252,14 +272,25 @@ selection. Discovery and health checks never contact the model.
 ## Release notifications
 
 Opening `/` or selecting **Check again** runs the local readiness check.
-If configuration is valid, the status page also checks for a newer build.
-By default the server contacts [versions.json](https://docs.aavion.dev/versions.json)
-at most once a day after a successful check. The `check` query parameter
-contains the project name, installed numeric version and optional channel
-suffix. MOSAIC sends no client credentials or user data. Visitors share
-a cached result for each source, version and channel.
+When updates are enabled and the configuration is valid, the first visit
+also checks for a newer build. Subsequent visits reuse a successful result
+for eight hours by default. **Check again** respects this interval.
 
-To keep the page entirely local, disable the check in your gateway YAML.
+To check sooner, click the version in the status page footer. Hover over
+the version to see **Click to check for updates**. The browser submits
+`check=updates` to `POST /` without JavaScript. The page shows
+the update check time or a message if the check failed. The first click
+bypasses the automatic interval. Clicks within 30 seconds share the result
+across visitors for the same source, version and channel. The version
+stays plain text on OAuth and credential pages. The status page also
+uses plain text when checks are disabled or configuration is invalid.
+
+The server contacts [versions.json](https://docs.aavion.dev/versions.json)
+with the project name, installed numeric version and optional channel
+suffix in the `check` query parameter. MOSAIC sends no client credentials
+or user data.
+
+To keep the page entirely local, disable both checks in your gateway YAML.
 
 ```yaml
 settings:
@@ -269,8 +300,8 @@ settings:
 
 | Setting under `settings.updates` | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `true` | Permit a server-side release check on the public page |
-| `interval` | `1440` | Minutes between checks, from 1 to 43,200 |
+| `enabled` | `true` | Permit automatic and manual update checks on the public page |
+| `interval` | `480` | Minutes between automatic checks, from 1 to 43,200 |
 | `source` | `https://docs.aavion.dev/versions.json` | Fixed HTTPS URL of a [compatible service](operations.md#publish-a-release) without the `check` parameter |
 
 Only `MOSAIC_UPDATE_CHANNEL` selects the channel. The supplied `.env`
@@ -300,11 +331,12 @@ combines the approved changes since the installed build into one
 expandable changelog. **Download** opens the maintainer's optional
 HTTPS page. MOSAIC never installs updates.
 
-The server revalidates the result using its ETag when available. It allows
-two seconds and 2 MiB per response, and follows no redirects. A failed
-check preserves the last usable result. The next request can retry after
-five minutes or the configured interval, whichever is shorter. Concurrent
-visitors can use the previous result while a refresh is in progress.
+Both checks share a cache and a refresh lock for each source, version and
+channel. The server revalidates the result using its ETag when available.
+It allows two seconds and 2 MiB per response and follows no redirects.
+A failed check preserves the last usable result. Automatic checks can
+retry after five minutes or the configured interval, whichever is shorter.
+Concurrent visitors can use the previous result during a refresh.
 
 ## Endpoints and limits
 
@@ -316,6 +348,7 @@ Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 | Endpoint | Behavior |
 | --- | --- |
 | `GET /` | Public HTML introduction, local readiness and optional release notice |
+| `POST /` | Manual update check from the status page footer when enabled and configuration is valid |
 | `GET /healthz` | Process liveness |
 | `GET /readyz` | Local configuration and environment validation |
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |

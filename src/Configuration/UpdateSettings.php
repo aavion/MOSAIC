@@ -9,7 +9,7 @@ final readonly class UpdateSettings
 {
     public function __construct(
         public bool $enabled = true,
-        public int $interval = 1440,
+        public int $interval = 480,
         public string $source = 'https://docs.aavion.dev/versions.json',
     ) {
         if (!self::validUrl($source)) {

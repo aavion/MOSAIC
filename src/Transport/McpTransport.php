@@ -15,17 +15,14 @@ use Mcp\Server\Transport\StreamableHttpTransport;
 use Opis\JsonSchema\CompliantValidator;
 use Symfony\Bridge\PsrHttpMessage\Factory\HttpFoundationFactory;
 use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Serve Streamable HTTP through the SDK without server-side MCP sessions. */
 final readonly class McpTransport
 {
-    public function __construct(
-        private Gateway $gateway,
-        #[Autowire('%env(DEFAULT_URI)%')] private string $origin,
-    ) {
+    public function __construct(private Gateway $gateway)
+    {
     }
 
     /** Accept local development hosts and the explicitly configured deployment host. */
@@ -43,8 +40,10 @@ final readonly class McpTransport
         }
 
         $psr = (new PsrHttpFactory())->createRequest($request)->withoutHeader('Authorization');
-        $origin = $catalog->publicOrigin() ?? $this->origin;
-        $hosts = ['127.0.0.1', 'localhost', '[::1]', (string) parse_url($origin, PHP_URL_HOST)];
+        $hosts = ['127.0.0.1', 'localhost', '[::1]'];
+        if (null !== $origin = $catalog->publicOrigin()) {
+            $hosts[] = parse_url($origin, PHP_URL_HOST);
+        }
         $transport = new StreamableHttpTransport($psr, middleware: [
             new DnsRebindingProtectionMiddleware(allowedHosts: $hosts),
         ], maxBodyBytes: 262144);

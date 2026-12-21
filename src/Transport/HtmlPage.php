@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transport;
 
-use App\Update\UpdateNotice;
+use App\Update\UpdateResult;
 use App\Version;
 
 /** Render the bundled browser views inside the shared MOSAIC layout. */
@@ -24,21 +24,28 @@ enum HtmlPage: string
     public function render(
         #[\SensitiveParameter] array $fields,
         bool $ldap = false,
-        ?UpdateNotice $update = null,
+        ?UpdateResult $update = null,
+        bool $manual = false,
     ): string {
         $directory = __DIR__.'/../../resources/';
         $layout = file_get_contents($directory.'page.html');
+        $version = 'MOSAIC v'.htmlspecialchars(Version::current(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $content = file_get_contents($directory.$this->value.'.html');
         $values = array_map(static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $fields);
         if (self::Consent === $this) {
             $values['{{login}}'] = $ldap ? file_get_contents($directory.'ldap.html') : '';
         } elseif (self::Status === $this) {
-            $values['{{update}}'] = $update ? UpdatePanel::render($update) : '';
+            $values['{{update}}'] = $update?->notice ? UpdatePanel::render($update->notice) : '';
+            $values['{{feedback}}'] = $manual && $update ? UpdatePanel::feedback($update) : '';
+            if ($update) {
+                $version = '<button type="submit" form="status-check" formmethod="post" name="check" value="updates" '
+                    .'title="Click to check for updates" aria-label="'.$version.' (Check for updates)">'.$version.'</button>';
+            }
         }
 
         return strtr($layout, [
             '{{content}}' => strtr($content, $values),
-            '{{version}}' => htmlspecialchars(Version::current(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            '{{version}}' => $version,
         ]);
     }
 }

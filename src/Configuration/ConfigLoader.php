@@ -22,6 +22,7 @@ final readonly class ConfigLoader
         private YamlFiles $files,
         #[Autowire('%env(MOSAIC_CONFIG)%')] private string $file,
         private ?Vault $vault = null,
+        #[Autowire(env: 'default::DEFAULT_URI')] private ?string $defaultUri = null,
     ) {
     }
 
@@ -29,7 +30,7 @@ final readonly class ConfigLoader
     public function load(): GatewayConfig
     {
         $root = $this->files->read($this->file);
-        $security = SecuritySettings::fromConfig($root->settings ?? null, $this->vault);
+        $security = SecuritySettings::fromConfig($root->settings ?? null, $this->vault, $this->defaultUri);
         $connections = $prefixes = [];
         foreach ($this->services($root) as $node) {
             if (isset($connections[$node->id]) || isset($prefixes[$node->prefix])) {

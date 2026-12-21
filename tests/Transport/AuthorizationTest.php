@@ -21,7 +21,7 @@ use Symfony\Component\HttpClient\Response\JsonMockResponse;
 /** Follow a public MCP client's browser redirect chain through a signed test identity and real grants. */
 final class AuthorizationTest extends WebTestCase
 {
-    private const BASE = 'https://gateway.example.org';
+    private const BASE = 'https://public.example.org';
     private const REDIRECT = 'https://client.example.org/return';
     private const VERIFIER = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
@@ -43,7 +43,8 @@ final class AuthorizationTest extends WebTestCase
         $this->client->disableReboot();
         $this->clock = new MockClock();
         $vault = new Vault($this->directory.'/data', base64_encode(random_bytes(32)), $this->clock);
-        $loader = new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'gateway.yaml', $vault);
+        $yaml = new YamlFiles($this->directory, new ArrayAdapter());
+        $loader = new ConfigLoader($yaml, 'gateway.yaml', $vault, defaultUri: self::BASE);
         self::getContainer()->set('clock', $this->clock);
         self::getContainer()->set(Vault::class, $vault);
         self::getContainer()->set(ConfigLoader::class, $loader);
@@ -58,6 +59,19 @@ final class AuthorizationTest extends WebTestCase
         unset($_SERVER['MOSAIC_IDP_SECRET']);
         (new Filesystem())->remove($this->directory);
         parent::tearDown();
+    }
+
+    /** DEFAULT_URI replaces the example's public_url for both metadata and origin checks. */
+    public function testDeploymentOrigin(): void
+    {
+        $path = '/.well-known/oauth-authorization-server';
+        $this->client->request('GET', 'https://gateway.example.org'.$path);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('GET', self::BASE.$path);
+        self::assertResponseIsSuccessful();
+        $metadata = json_decode($this->response()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(self::BASE, $metadata['issuer']);
+        self::assertSame(self::BASE.'/oauth/authorize', $metadata['authorization_endpoint']);
     }
 
     /** Browser consent precedes IdP login. Only the exact registered redirect receives a gateway code. */
@@ -104,6 +118,7 @@ final class AuthorizationTest extends WebTestCase
         self::assertStringContainsString('credential_start', $failure['content'][0]['text']);
         $this->client->jsonRequest('POST', self::BASE.'/api/user', ['action' => 'credential_start', 'service' => 'weather'], $headers);
         $grant = json_decode($this->response()->getContent(), true);
+        self::assertSame(self::BASE.'/credentials', $grant['url']);
         $this->client->request('GET', $grant['url']);
         self::assertSame(1, preg_match('/name="csrf" value="([a-f0-9]+)"/', $this->response()->getContent(), $fields));
         $this->client->request('POST', $grant['url'], [

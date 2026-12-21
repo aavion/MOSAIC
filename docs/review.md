@@ -177,6 +177,11 @@ cross-channel releases and empty results. Chromium exercised closed and
 expanded notes with keyboard and pointer input at widths from 320 to
 1,440 pixels. The browser tests used sample releases and a test download URL.
 
+With JavaScript disabled, Chromium submitted the footer button by mouse,
+keyboard and touch at widths of 320, 390, 1,024 and 1,280 pixels. The
+page showed the update check time. Repeated clicks within 30 seconds
+showed the same time. **Check again** returned to the normal status page.
+
 A separate live check for `0.1.3-dev` returned one changelog covering
 `0.1.4` through `0.1.7`. The check for `0.1.8-dev` returned an empty
 project map. Both requests returned HTTP 304 when repeated with their

@@ -43,9 +43,13 @@ final class UpdateFeedTest extends TestCase
         $first = new MockResponse(self::document(), ['response_headers' => ['ETag: *']]);
         $second = new MockResponse(self::document());
         $this->http->setResponseFactory([$first, $second]);
-        self::assertNull($this->feed->get(new UpdateSettings(enabled: false), '0.1.3-dev', 'dev'));
+        foreach ([false, true] as $manual) {
+            $disabled = $this->feed->get(new UpdateSettings(enabled: false), '0.1.3-dev', 'dev', $manual);
+            self::assertNull($disabled->notice);
+            self::assertNull($disabled->checkedAt);
+        }
         self::assertSame(0, $this->http->getRequestsCount());
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(self::SOURCE.'?check=MOSAIC__v0.1.3-dev', $first->getRequestUrl());
         self::assertSame('GET', $first->getRequestMethod());
         $options = $first->getRequestOptions();
@@ -54,8 +58,8 @@ final class UpdateFeedTest extends TestCase
         self::assertFalse($options['buffer']);
         self::assertArrayNotHasKey('authorization', $options['normalized_headers']);
         self::assertArrayNotHasKey('cookie', $options['normalized_headers']);
-        $this->clock->sleep(86400);
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        $this->clock->sleep(28_800);
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertArrayNotHasKey('if-none-match', $second->getRequestOptions()['normalized_headers']);
     }
 
@@ -67,21 +71,21 @@ final class UpdateFeedTest extends TestCase
         $changed = new MockResponse(self::document('2.0.0'));
         $last = new MockResponse(self::document('2.0.0'));
         $this->http->setResponseFactory([$first, $unchanged, $changed, $last]);
-        $original = $this->feed->get($this->settings, '0.1.3-dev', 'dev');
+        $original = $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice;
         self::assertEquals(new UpdateNotice('1.0.0', 'Notes', null), $original);
-        $this->clock->sleep(86399);
-        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        $this->clock->sleep(28_799);
+        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(1, $this->http->getRequestsCount());
 
         $this->clock->sleep(1);
-        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertContains('If-None-Match: '.self::TAG, $unchanged->getRequestOptions()['headers']);
-        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertEquals($original, $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(2, $this->http->getRequestsCount());
-        $this->clock->sleep(86400);
-        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        $this->clock->sleep(28_800);
+        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertContains('If-None-Match: '.self::TAG, $changed->getRequestOptions()['headers']);
-        $this->clock->sleep(86400);
+        $this->clock->sleep(28_800);
         $this->feed->get($this->settings, '0.1.3-dev', 'dev');
         self::assertArrayNotHasKey('if-none-match', $last->getRequestOptions()['normalized_headers']);
     }
@@ -92,15 +96,16 @@ final class UpdateFeedTest extends TestCase
         $first = new MockResponse(self::document(), ['response_headers' => ['ETag: '.self::TAG]]);
         $other = new MockResponse('', ['http_code' => 503]);
         $this->http->setResponseFactory([$first, $other, new MockResponse(self::document('2.0.0'))]);
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev'));
-        self::assertNull($this->feed->get(new UpdateSettings(enabled: false, source: self::SOURCE), '0.1.3-dev', 'dev'));
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
+        $disabled = new UpdateSettings(enabled: false, source: self::SOURCE);
+        self::assertNull($this->feed->get($disabled, '0.1.3-dev', 'dev', manual: true)->notice);
         $custom = new UpdateSettings(source: self::SOURCE.'?other=1&check=old');
-        self::assertNull($this->feed->get($custom, '0.1.3-dev', 'dev'));
+        self::assertNull($this->feed->get($custom, '0.1.3-dev', 'dev')->notice);
         self::assertSame(self::SOURCE.'?other=1&check=MOSAIC__v0.1.3-dev', $other->getRequestUrl());
         self::assertArrayNotHasKey('if-none-match', $other->getRequestOptions()['normalized_headers']);
         $this->clock->sleep(60);
         $short = new UpdateSettings(interval: 1, source: self::SOURCE);
-        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($short, '0.1.3-dev', 'dev'));
+        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($short, '0.1.3-dev', 'dev')->notice);
         self::assertSame(3, $this->http->getRequestsCount());
     }
 
@@ -111,14 +116,16 @@ final class UpdateFeedTest extends TestCase
         $first = new MockResponse(self::document(), ['response_headers' => ['ETag: '.self::TAG]]);
         $retry = new MockResponse(self::document('2.0.0'));
         $this->http->setResponseFactory([$first, $failure, $retry]);
-        $snapshot = $this->feed->get($this->settings, '0.1.3-dev', 'dev');
-        $this->clock->sleep(86400);
-        self::assertEquals($snapshot, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        $snapshot = $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice;
+        $this->clock->sleep(28_800);
+        $failed = $this->feed->get($this->settings, '0.1.3-dev', 'dev');
+        self::assertEquals($snapshot, $failed->notice);
+        self::assertNull($failed->checkedAt);
         $this->clock->sleep(299);
-        self::assertEquals($snapshot, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertEquals($snapshot, $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(2, $this->http->getRequestsCount());
         $this->clock->sleep(1);
-        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertContains('If-None-Match: '.self::TAG, $retry->getRequestOptions()['headers']);
     }
 
@@ -145,25 +152,25 @@ final class UpdateFeedTest extends TestCase
         $limit = new MockResponse([$data, str_repeat(' ', 2_097_152 - strlen($data))]);
         $this->http->setResponseFactory([new MockResponse('', ['http_code' => 304]), $limit]);
         $settings = new UpdateSettings(interval: 1, source: self::SOURCE);
-        self::assertNull($this->feed->get($settings, '0.1.3-dev', 'dev'));
-        self::assertNull($this->feed->get($settings, '0.1.3-dev', 'dev'));
+        self::assertNull($this->feed->get($settings, '0.1.3-dev', 'dev')->notice);
+        self::assertNull($this->feed->get($settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(1, $this->http->getRequestsCount());
         $this->clock->sleep(60);
-        self::assertNotNull($this->feed->get($settings, '0.1.3-dev', 'dev'));
+        self::assertNotNull($this->feed->get($settings, '0.1.3-dev', 'dev')->notice);
     }
 
     /** Simulate a competing page load while a request owns the refresh lock. */
     public function testConcurrentRefresh(): void
     {
         $this->http->setResponseFactory(new MockResponse(self::document()));
-        $snapshot = $this->feed->get($this->settings, '0.1.3-dev', 'dev');
-        $this->clock->sleep(86400);
+        $snapshot = $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice;
+        $this->clock->sleep(28_800);
         $this->http->setResponseFactory(function () use ($snapshot): MockResponse {
-            self::assertEquals($snapshot, $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+            self::assertEquals($snapshot, $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
 
             return new MockResponse(self::document('2.0.0'));
         });
-        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev'));
+        self::assertEquals(new UpdateNotice('2.0.0', 'Notes', null), $this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
         self::assertSame(2, $this->http->getRequestsCount());
     }
 
@@ -175,18 +182,18 @@ final class UpdateFeedTest extends TestCase
         $stable = new MockResponse('{"schema":1,"projects":{},"error":"unknown_or_unpublished_channel"}', ['http_code' => 404]);
         $this->http->setResponseFactory([$first, $current, $stable]);
 
-        self::assertNull($this->feed->get($this->settings, 'invalid', 'dev'));
-        self::assertNull($this->feed->get($this->settings, '0.1.3', 'invalid&x'));
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev'));
-        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', 'dev'));
-        self::assertNull($this->feed->get($this->settings, '1.0.0', 'stable'));
+        self::assertNull($this->feed->get($this->settings, 'invalid', 'dev')->notice);
+        self::assertNull($this->feed->get($this->settings, '0.1.3', 'invalid&x')->notice);
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3-dev', 'dev')->notice);
+        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', 'dev')->notice);
+        self::assertNull($this->feed->get($this->settings, '1.0.0', 'stable')->notice);
         self::assertSame(self::SOURCE.'?check=MOSAIC__v1.0.0-dev', $current->getRequestUrl());
         self::assertSame(self::SOURCE.'?check=MOSAIC__v1.0.0', $stable->getRequestUrl());
         self::assertArrayNotHasKey('if-none-match', $current->getRequestOptions()['normalized_headers']);
         $this->clock->sleep(301);
-        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', null));
-        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', ''));
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3', 'dev'));
+        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', null)->notice);
+        self::assertNull($this->feed->get($this->settings, '1.0.0-dev', '')->notice);
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3', 'dev')->notice);
         self::assertSame(3, $this->http->getRequestsCount());
     }
 
@@ -198,14 +205,16 @@ final class UpdateFeedTest extends TestCase
         $empty = new MockResponse($body, ['http_code' => $status, 'response_headers' => ['ETag: '.self::TAG]]);
         $same = new MockResponse('', ['http_code' => 304]);
         $this->http->setResponseFactory([new MockResponse(self::document()), $empty, $same]);
-        self::assertNotNull($this->feed->get($this->settings, '0.1.3', 'dev'));
-        $this->clock->sleep(86400);
-        self::assertNull($this->feed->get($this->settings, '0.1.3', 'dev'));
-        $this->clock->sleep(86400);
-        self::assertNull($this->feed->get($this->settings, '0.1.3', 'dev'));
+        self::assertNotNull($this->feed->get($this->settings, '0.1.3', 'dev')->notice);
+        $this->clock->sleep(28_800);
+        self::assertNull($this->feed->get($this->settings, '0.1.3', 'dev')->notice);
+        $this->clock->sleep(28_800);
+        $unchanged = $this->feed->get($this->settings, '0.1.3', 'dev');
+        self::assertNull($unchanged->notice);
+        self::assertSame($this->clock->now()->getTimestamp(), $unchanged->checkedAt);
         self::assertContains('If-None-Match: '.self::TAG, $same->getRequestOptions()['headers']);
         $this->clock->sleep(301);
-        self::assertNull($this->feed->get($this->settings, '0.1.3', 'dev'));
+        self::assertNull($this->feed->get($this->settings, '0.1.3', 'dev')->notice);
         self::assertSame(3, $this->http->getRequestsCount());
     }
 

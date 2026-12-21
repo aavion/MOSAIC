@@ -1,9 +1,10 @@
 # Connecting an OAuth client
 
 Enable [external login](identity.md) and the [local vault](storage.md).
-Set `settings.public_url` to the exact public HTTPS origin, for example
-`https://gateway.example.org`. Use lowercase host names and omit the default
-port. OAuth endpoints return 404 on other origins or when no provider is
+Set the [public HTTPS origin](configuration.md#public-origin) in `DEFAULT_URI`
+or `settings.public_url`, for example `https://gateway.example.org`.
+Use lowercase host names and omit the default port.
+OAuth endpoints return 404 on other origins or when no provider is
 configured. If a reverse proxy terminates TLS, configure Symfony to trust only
 that proxy. Exclude authorization headers, browser cookies, form bodies and
 OAuth query strings from access logs and traces.

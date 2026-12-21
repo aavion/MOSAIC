@@ -18,6 +18,7 @@ final readonly class UpdateFeed
 {
     private const MAX_BYTES = 2_097_152;
     private const RETRY_SECONDS = 300;
+    private const MANUAL_SECONDS = 30;
 
     public function __construct(
         #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $http,
@@ -27,43 +28,43 @@ final readonly class UpdateFeed
     ) {
     }
 
-    /** Return the last good notice without waiting for a competing refresh or affecting readiness. */
-    public function get(UpdateSettings $settings, string $installed, ?string $channel): ?UpdateNotice
+    /** Keep the last good notice available even while another request refreshes it. */
+    public function get(UpdateSettings $settings, string $installed, ?string $channel, bool $manual = false): UpdateResult
     {
         $check = UpdateCheck::forBuild($installed, $channel);
         if (!$settings->enabled || null === $check) {
-            return null;
+            return new UpdateResult(null);
         }
 
         $key = 'mosaic.updates.'.hash('sha256', $settings->source."\0".$check->parameter());
         $interval = $settings->interval * 60;
         try {
             $previous = $this->cache->getItem($key)->get();
-            if ($this->fresh($previous, $interval)) {
-                return $previous['notice'];
+            if ($result = $this->cached($previous, $interval, $manual)) {
+                return $result;
             }
             $lock = $this->locks->createLock($key, 10);
             if (!$lock->acquire()) {
-                return $previous['notice'] ?? null;
+                return new UpdateResult($previous['notice'] ?? null);
             }
             try {
-                return $this->refresh($key, $settings->source, $interval, $check);
+                return $this->refresh($key, $settings->source, $interval, $check, $manual);
             } finally {
                 $lock->release();
             }
         } catch (\Exception) {
             // A cache or lock backend failure must leave the public status page available.
-            return $previous['notice'] ?? null;
+            return new UpdateResult($previous['notice'] ?? null);
         }
     }
 
     /** Recheck under the lock in case another request has already published a result. */
-    private function refresh(string $key, string $source, int $interval, UpdateCheck $check): ?UpdateNotice
+    private function refresh(string $key, string $source, int $interval, UpdateCheck $check, bool $manual): UpdateResult
     {
         $item = $this->cache->getItem($key);
         $previous = $item->get();
-        if ($this->fresh($previous, $interval)) {
-            return $previous['notice'];
+        if ($result = $this->cached($previous, $interval, $manual)) {
+            return $result;
         }
 
         $notice = $previous['notice'] ?? null;
@@ -75,24 +76,30 @@ final readonly class UpdateFeed
             $failed = true;
         }
 
+        $checked = $this->clock->now()->getTimestamp();
         $item->set([
-            'checked' => $this->clock->now()->getTimestamp(), 'failed' => $failed,
+            'checked' => $checked, 'failed' => $failed, 'manual' => $manual,
             'notice' => $notice, 'etag' => $etag,
         ]);
         $this->cache->save($item->expiresAfter($interval + 7 * 86400));
 
-        return $notice;
+        return new UpdateResult($notice, $failed ? null : $checked);
     }
 
-    /** Reapply the configured interval on every check, including failures with no cached notice. */
-    private function fresh(?array $snapshot, int $interval): bool
+    /** Only another manual check can satisfy a click, even just after an automatic refresh. */
+    private function cached(?array $snapshot, int $interval, bool $manual): ?UpdateResult
     {
-        if (null === $snapshot) {
-            return false;
+        if (null === $snapshot || ($manual && !($snapshot['manual'] ?? false))) {
+            return null;
         }
-        $age = $this->clock->now()->getTimestamp() - $snapshot['checked'];
 
-        return $age >= 0 && $age < ($snapshot['failed'] ? min($interval, self::RETRY_SECONDS) : $interval);
+        $age = $this->clock->now()->getTimestamp() - $snapshot['checked'];
+        $ttl = $snapshot['failed'] ? min($interval, self::RETRY_SECONDS) : $interval;
+        if ($age < 0 || $age >= ($manual ? self::MANUAL_SECONDS : $ttl)) {
+            return null;
+        }
+
+        return new UpdateResult($snapshot['notice'], $snapshot['failed'] ? null : $snapshot['checked']);
     }
 
     /** @return array{?UpdateNotice, ?string} An empty result can also be revalidated. */

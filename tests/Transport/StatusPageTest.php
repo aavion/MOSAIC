@@ -49,6 +49,7 @@ final class StatusPageTest extends WebTestCase
             $client->submit($page->selectButton('Check again')->form());
             self::assertResponseIsSuccessful();
             self::assertSafePage($client, 'Unavailable', '09:20:35');
+            self::assertCount(0, $client->getCrawler()->filterXPath('//footer//button'));
             $client->request('GET', '/readyz');
             self::assertResponseStatusCodeSame(503);
             self::assertSame(1, $upstream->getRequestsCount());

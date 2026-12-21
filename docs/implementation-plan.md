@@ -143,6 +143,8 @@ The development series is still pending review.
   combined changelog and optional HTTPS download link on the public page.
 - [x] Cache each result by source, version and channel. Revalidate with
   ETags and keep the last valid result during outages.
+- [x] Check on visits every eight hours by default. Allow an earlier check
+  from the status page footer and share manual results for 30 seconds.
 - [x] Test channel selection, safe changelog rendering, unavailable
   feeds and independent local probes.
 

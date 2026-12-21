@@ -1,4 +1,5 @@
 settings:
+  # Omit public_url if DEFAULT_URI already defines the gateway's HTTPS origin.
   public_url: https://gateway.example.org
   oauth:
     claims_ttl: 60

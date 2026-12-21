@@ -32,12 +32,12 @@ final class UpdateConfigTest extends TestCase
         (new Filesystem())->remove($this->directory);
     }
 
-    /** Existing gateway files get the daily check. A local change takes effect on the next load. */
+    /** Existing gateway files get an eight-hour interval. A local change takes effect on the next load. */
     public function testDefaultsAndReload(): void
     {
         $defaults = $this->load();
         self::assertTrue($defaults->enabled);
-        self::assertSame(1440, $defaults->interval);
+        self::assertSame(480, $defaults->interval);
         self::assertSame('https://docs.aavion.dev/versions.json', $defaults->source);
         self::assertFalse($this->load(['enabled' => false])->enabled);
 

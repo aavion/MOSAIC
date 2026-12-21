@@ -12,7 +12,8 @@ Use PHP 8.4.1 or later with LDAP and Sodium, and Composer 2. Install
 the versions in `composer.lock` from the release directory. Set
 `APP_ENV=prod` and `APP_DEBUG=0` for both deployment and web requests.
 Supply a separate random `APP_SECRET` through the process environment.
-Set `DEFAULT_URI` to the external HTTPS origin. Choose an
+Set the [public origin](configuration.md#public-origin) in `DEFAULT_URI`
+or use the YAML fallback `settings.public_url`. Choose an
 [update channel](configuration.md#release-notifications) explicitly
 if this installation should follow a channel other than `dev`.
 
@@ -97,9 +98,15 @@ responses count as failed checks.
 
 ## Upgrade from an earlier development build
 
+If you use `settings.public_url`, remove the old `DEFAULT_URI=http://localhost`
+default from any retained environment files or server settings. A nonempty
+`DEFAULT_URI` now overrides the YAML origin. Rebuild any compiled environment
+file after the change.
+
 Keep `composer.json` with the deployed application. Install from the new
 lock file and rebuild the production cache in the new release directory.
-Existing YAML and encrypted records need no conversion for this change.
+Existing YAML and encrypted records need no conversion.
+
 If you enabled `ask`, review the [assistant limits](assistant.md#limits-and-model-contract).
 It now sends the full eligible catalog by default. Set `max_candidates: 32`
 to retain the previous local selection.

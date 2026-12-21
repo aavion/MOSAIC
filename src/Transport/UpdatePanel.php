@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transport;
 
 use App\Update\UpdateNotice;
+use App\Update\UpdateResult;
 use App\Version;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
@@ -20,6 +21,20 @@ use League\CommonMark\Util\HtmlElement;
 /** Render public information only. The optional download URL was validated when the feed was read. */
 final class UpdatePanel
 {
+    /** Report the actual check time, including when visitors share a recent manual result. */
+    public static function feedback(UpdateResult $result): string
+    {
+        if (null === $result->checkedAt) {
+            return $result->notice
+                ? 'Update check unavailable. Showing the last known release.'
+                : 'Update check unavailable. Try again later.';
+        }
+
+        $time = gmdate('H:i:s', $result->checkedAt);
+
+        return $result->notice ? "Checked for updates at $time UTC." : "No updates available. Checked at $time UTC.";
+    }
+
     /** Render the combined notes once, preserving the headings supplied by the release service. */
     public static function render(UpdateNotice $update): string
     {
