@@ -41,7 +41,13 @@ final class WorkflowCompiler
         }
     }
 
-    /** Count nested workflows only. Reuse subtree heights across shared dependencies. */
+    /**
+     * Count nested workflows only. Reuse subtree heights across shared dependencies.
+     *
+     * @param array<string, Connection> $services
+     * @param array<string, true> $path
+     * @param array<string, int> $heights
+     */
     private static function height(Operation $tool, array $services, array $path, array &$heights): int
     {
         if (isset($path[$tool->name])) {
@@ -68,7 +74,11 @@ final class WorkflowCompiler
         return $heights[$tool->name] = $height;
     }
 
-    /** Discovered targets must match the configured selectors. Check actual availability at call time. */
+    /**
+     * Discovered targets must match the configured selectors. Check actual availability at call time.
+     *
+     * @param array<string, Connection> $services
+     */
     private static function target(array $services, string $name): ?Operation
     {
         [$prefix, $local] = explode('_', $name, 2);

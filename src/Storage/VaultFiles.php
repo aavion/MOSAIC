@@ -40,7 +40,11 @@ final class VaultFiles
         }
     }
 
-    /** Require the directory we locked and opened to be the one still at the configured path. */
+    /**
+     * Require the directory we locked and opened to be the one still at the configured path.
+     *
+     * @param resource $lock
+     */
     private function prepare($lock): void
     {
         clearstatcache(true);
@@ -50,10 +54,10 @@ final class VaultFiles
             throw new StorageFailure('storage_unsafe_path');
         }
         foreach (['/current', '/next'] as $queue) {
-            $this->ensure($this->directory.$queue);
+            $this->ensure($this->directory . $queue);
         }
         // A killed writer can leave one encrypted staging file. It was never committed.
-        $temp = $this->directory.'/.pending';
+        $temp = $this->directory . '/.pending';
         if ($this->exists($temp, true) && !@unlink($temp)) {
             throw new StorageFailure('storage_write_failed');
         }
@@ -66,8 +70,10 @@ final class VaultFiles
             @mkdir($path, 0700);
         }
         $stat = @lstat($path);
-        if (!$stat || realpath($path) !== $path || 0040700 !== ($stat['mode'] & 0177777)
-            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())) {
+        if (
+            !$stat || realpath($path) !== $path || 0040700 !== ($stat['mode'] & 0177777)
+            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())
+        ) {
             throw new StorageFailure('storage_unsafe_path');
         }
     }
@@ -81,8 +87,12 @@ final class VaultFiles
             return false;
         }
         // A crash before chmod can leave an empty staging file with the process default mode.
-        if (0100000 !== ($stat['mode'] & 0170000) || (!$staging && 0600 !== ($stat['mode'] & 07777)) || 1 !== $stat['nlink']
-            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())) {
+        if (
+            0100000 !== ($stat['mode'] & 0170000)
+            || (!$staging && 0600 !== ($stat['mode'] & 07777))
+            || 1 !== $stat['nlink']
+            || (function_exists('posix_geteuid') && $stat['uid'] !== posix_geteuid())
+        ) {
             throw new StorageFailure('storage_unsafe_path');
         }
 
@@ -94,7 +104,7 @@ final class VaultFiles
     {
         $found = null;
         foreach (['/', '/current/', '/next/'] as $bucket) {
-            $path = $this->directory.$bucket.$name;
+            $path = $this->directory . $bucket . $name;
             if ($this->exists($path)) {
                 if (null !== $found) {
                     throw new StorageFailure('storage_invalid_record');
@@ -125,16 +135,18 @@ final class VaultFiles
     public function write(string $name, string $record, bool $expires): void
     {
         $path = $this->locate($name);
-        $destination = $this->directory.($expires ? '/next/' : '/').$name;
+        $destination = $this->directory . ($expires ? '/next/' : '/') . $name;
         // Move before replacement so even an interrupted change of expiry leaves only the previous record.
         if (null !== $path && $path !== $destination && !@rename($path, $destination)) {
             throw new StorageFailure('storage_write_failed');
         }
-        $temp = $this->directory.'/.pending';
+        $temp = $this->directory . '/.pending';
         $file = @fopen($temp, 'xb') ?: throw new StorageFailure('storage_write_failed');
         try {
-            if (!@chmod($temp, 0600) || @fwrite($file, $record) !== strlen($record)
-                || !@fsync($file) || !@rename($temp, $destination)) {
+            if (
+                !@chmod($temp, 0600) || @fwrite($file, $record) !== strlen($record)
+                || !@fsync($file) || !@rename($temp, $destination)
+            ) {
                 throw new StorageFailure('storage_write_failed');
             }
         } finally {
@@ -152,7 +164,11 @@ final class VaultFiles
         }
     }
 
-    /** Read no more than one batch. Defer survivors and new writes until the current pass ends. */
+    /**
+     * Read no more than one batch. Defer survivors and new writes until the current pass ends.
+     *
+     * @return list<string>
+     */
     public function batch(int $limit): array
     {
         $batch = [];
@@ -165,10 +181,10 @@ final class VaultFiles
             }
             if ($batch) {
                 if ('/next' === $bucket) {
-                    if (!@rename($this->directory.'/next', $this->directory.'/current')) {
+                    if (!@rename($this->directory . '/next', $this->directory . '/current')) {
                         throw new StorageFailure('storage_write_failed');
                     }
-                    $this->ensure($this->directory.'/next');
+                    $this->ensure($this->directory . '/next');
                 }
                 break;
             }
@@ -180,21 +196,29 @@ final class VaultFiles
     /** Requeue an authenticated record without rewriting its payload. */
     public function defer(string $name): void
     {
-        if (!@rename($this->directory.'/current/'.$name, $this->directory.'/next/'.$name)) {
+        if (!@rename($this->directory . '/current/' . $name, $this->directory . '/next/' . $name)) {
             throw new StorageFailure('storage_write_failed');
         }
     }
 
-    /** Snapshot names before rotation, since replacing a record can change directory iteration order. */
+    /**
+     * Snapshot names before rotation, since replacing a record can change directory iteration order.
+     *
+     * @return list<string>
+     */
     public function all(): array
     {
         return [...$this->entries(''), ...$this->entries('/current'), ...$this->entries('/next')];
     }
 
-    /** Iterate without sorting or loading the entire directory for request-time cleanup. */
+    /**
+     * Iterate without sorting or loading the entire directory for request-time cleanup.
+     *
+     * @return \Generator<int, string>
+     */
     private function entries(string $bucket): \Generator
     {
-        $dir = @opendir($this->directory.$bucket) ?: throw new StorageFailure('storage_unavailable');
+        $dir = @opendir($this->directory . $bucket) ?: throw new StorageFailure('storage_unavailable');
         try {
             while (false !== ($name = readdir($dir))) {
                 if ('.' === $name || '..' === $name || ('' === $bucket && in_array($name, ['current', 'next'], true))) {

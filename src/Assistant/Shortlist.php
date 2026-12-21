@@ -6,12 +6,20 @@ namespace App\Assistant;
 
 use App\Catalog\Entry;
 
-/** Rank locally before projecting schemas. Keep at most the configured number of candidates in memory. */
+/**
+ * Rank locally before projecting schemas. Keep at most the configured number of candidates in memory.
+ *
+ * @phpstan-import-type Candidate from ToolContext
+ */
 final class Shortlist
 {
+    /** @var array<array-key, true> */
     private readonly array $identifiers;
+    /** @var array<array-key, true> */
     private readonly array $lowercase;
+    /** @var list<string> */
     private readonly array $terms;
+    /** @var \SplPriorityQueue<array{int, int}, Candidate> */
     private readonly \SplPriorityQueue $best;
     private int $seen = 0;
 
@@ -29,8 +37,8 @@ final class Shortlist
     }
 
     /**
-     * @param iterable<Entry|array> $candidates
-     * @return list<Entry|array> Best matches first, without projecting unused schemas.
+     * @param iterable<Candidate> $candidates
+     * @return list<Candidate> Best matches first, without projecting unused schemas.
      */
     public function search(iterable $candidates): array
     {
@@ -51,7 +59,11 @@ final class Shortlist
         return $this->seen > $this->limit;
     }
 
-    /** Prefer explicit identifiers, then words in names and descriptions. Evict later ties first. */
+    /**
+     * Prefer explicit identifiers, then words in names and descriptions. Evict later ties first.
+     *
+     * @param Candidate $candidate
+     */
     private function consider(string $name, string $description, Entry|array $candidate): void
     {
         $lower = strtolower($name);

@@ -29,7 +29,7 @@ final class UpdatePanelTest extends WebTestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-releases-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-releases-' . bin2hex(random_bytes(8));
     }
 
     protected function tearDown(): void
@@ -60,7 +60,7 @@ final class UpdatePanelTest extends WebTestCase
         self::assertCount(0, $page->filterXPath('//details//script | //details//img | //details//a | //details//form'));
         self::assertStringNotContainsString('Private beta', $page->text());
         self::assertStringContainsString('Ready', $page->text());
-        self::assertStringContainsString('MOSAIC v'.Version::current(), $page->text());
+        self::assertStringContainsString('MOSAIC v' . Version::current(), $page->text());
         self::assertStringNotContainsString('internal-reference', $page->text());
 
         $page = $client->submit($page->selectButton('Check again')->form());
@@ -78,7 +78,7 @@ final class UpdatePanelTest extends WebTestCase
         self::assertCount(1, $page->filterXPath('//footer//button[@title="Click to check for updates"]'));
 
         $this->http->setResponseFactory(new MockResponse('{"schema":1,"projects":{}}'));
-        $button = $page->selectButton('MOSAIC v'.Version::current())->form();
+        $button = $page->selectButton('MOSAIC v' . Version::current())->form();
         self::assertSame('POST', $button->getMethod());
         $page = $client->submit($button);
         self::assertResponseIsSuccessful();
@@ -100,7 +100,7 @@ final class UpdatePanelTest extends WebTestCase
         $client = $this->browser();
         $page = $client->request('GET', '/');
         $this->http->setResponseFactory(new MockResponse('Private diagnostic', ['http_code' => 503]));
-        $page = $client->submit($page->selectButton('MOSAIC v'.Version::current())->form());
+        $page = $client->submit($page->selectButton('MOSAIC v' . Version::current())->form());
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Update check unavailable', $page->text());
         self::assertStringContainsString('Private beta', $page->text());
@@ -112,7 +112,7 @@ final class UpdatePanelTest extends WebTestCase
     /** A direct POST cannot override a disabled feed. */
     public function testDisabled(): void
     {
-        (new Filesystem())->dumpFile($this->directory.'/disabled.yaml', 'settings: {updates: {enabled: false}}');
+        (new Filesystem())->dumpFile($this->directory . '/disabled.yaml', 'settings: {updates: {enabled: false}}');
         $client = $this->browser($this->directory, 'disabled.yaml');
         $page = $client->request('POST', '/', ['check' => 'updates']);
         self::assertResponseIsSuccessful();
@@ -143,7 +143,7 @@ final class UpdatePanelTest extends WebTestCase
     }
 
     /** Use a known configuration, empty cache and one simulated public feed per client. */
-    private function browser(string $directory = __DIR__.'/../Fixtures', string $file = 'mcp.yaml'): KernelBrowser
+    private function browser(string $directory = __DIR__ . '/../Fixtures', string $file = 'mcp.yaml'): KernelBrowser
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -155,12 +155,16 @@ final class UpdatePanelTest extends WebTestCase
             'stable' => [
                 'version' => '91.0.0', 'from_version' => '90.0.0', 'download' => self::DOWNLOAD,
                 'commit_hash' => 'internal-reference',
-                'changelog' => "### 91.0.0\n\n<script>alert(1)</script>\n\n![tracker](/readyz) [fake](javascript:alert(1)) "
-                    ."<form></form>\n\n### 90.0.0\n\n- **Earlier** update.",
+                'changelog' => "### 91.0.0\n\n<script>alert(1)</script>\n\n"
+                    . "![tracker](/readyz) [fake](javascript:alert(1)) "
+                    . "<form></form>\n\n### 90.0.0\n\n- **Earlier** update.",
             ],
             'beta' => ['version' => '92.0.0', 'changelog' => "### 92.0.0\n\nPrivate beta"],
         ]];
-        $response = new JsonMockResponse(['schema' => 1, 'projects' => ['dbce7bc7024007af8beb11b5f7f2a4d7' => $project]]);
+        $response = new JsonMockResponse([
+            'schema' => 1,
+            'projects' => ['dbce7bc7024007af8beb11b5f7f2a4d7' => $project],
+        ]);
         self::getContainer()->set('mosaic.upstream_client', $this->http = new MockHttpClient([$response]));
 
         return $client;

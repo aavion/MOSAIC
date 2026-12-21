@@ -1,6 +1,8 @@
 parameters:
-    level: 5
+    level: 6
     paths:
-        - src
-        - tests
-    tmpDir: var/phpstan
+        - bin/
+        - config/
+        - public/
+        - src/
+        - tests/

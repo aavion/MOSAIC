@@ -25,6 +25,6 @@ final readonly class Principal
     /** Separate durable ownership by issuer and immutable subject. */
     public function key(): string
     {
-        return hash('sha256', 'local' === $this->issuer ? 'local:'.$this->id : serialize([$this->issuer, $this->id]));
+        return hash('sha256', 'local' === $this->issuer ? 'local:' . $this->id : serialize([$this->issuer, $this->id]));
     }
 }

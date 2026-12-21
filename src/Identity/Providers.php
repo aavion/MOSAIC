@@ -6,7 +6,11 @@ namespace App\Identity;
 
 use App\Access\Principal;
 
-/** External login boundary. Discard vendor exceptions because they can contain credentials. */
+/**
+ * External login boundary. Discard vendor exceptions because they can contain credentials.
+ *
+ * @phpstan-import-type Provider from \App\Configuration\SecuritySettings
+ */
 final readonly class Providers
 {
     public function __construct(private OAuthLogin $oauth, private LdapLogin $directory)
@@ -16,6 +20,7 @@ final readonly class Providers
     /**
      * The caller stores the context privately and consumes the matching state exactly once.
      *
+     * @param Provider $config
      * @return array{url: string, context: array<string, string>}
      */
     public function begin(#[\SensitiveParameter] array $config, string $callback, string $state): array
@@ -27,7 +32,12 @@ final readonly class Providers
         }
     }
 
-    /** Exchange the authorization code only after the caller has validated state. */
+    /**
+     * Exchange the authorization code only after the caller has validated state.
+     *
+     * @param Provider $config
+     * @param array<string, string> $context
+     */
     public function finish(
         #[\SensitiveParameter] array $config,
         string $callback,
@@ -41,7 +51,11 @@ final readonly class Providers
         }
     }
 
-    /** Verify the submitted password with the directory without retaining it. */
+    /**
+     * Verify the submitted password with the directory without retaining it.
+     *
+     * @param Provider $config
+     */
     public function ldap(
         #[\SensitiveParameter] array $config,
         #[\SensitiveParameter] string $username,
@@ -54,7 +68,11 @@ final readonly class Providers
         }
     }
 
-    /** Fetch a new profile for the exact issuer and subject, including any removed permissions. */
+    /**
+     * Fetch a new profile for the exact issuer and subject, including any removed permissions.
+     *
+     * @param Provider $config
+     */
     public function renew(#[\SensitiveParameter] array $config, #[\SensitiveParameter] Principal $identity): Principal
     {
         try {

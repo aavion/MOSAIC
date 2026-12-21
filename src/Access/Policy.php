@@ -22,7 +22,12 @@ final readonly class Policy
     /** Translate a validated configuration node to one level of rules. */
     public static function fromConfig(\stdClass $node): self
     {
-        return new self(Decision::tryFrom($node->policy ?? 'inherit'), $node->permit ?? [], $node->deny ?? [], isset($node->state));
+        return new self(
+            Decision::tryFrom($node->policy ?? 'inherit'),
+            $node->permit ?? [],
+            $node->deny ?? [],
+            isset($node->state),
+        );
     }
 
     /** A hidden ancestor vetoes disclosure. Explicit group checks precede fallbacks. */

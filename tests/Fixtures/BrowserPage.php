@@ -19,9 +19,15 @@ final class BrowserPage
         Assert::assertSame(['/assets/style.css'], $page->filterXPath('//link[@rel="stylesheet"]')->extract(['href']));
         Assert::assertCount(1, $page->filterXPath('//link[@rel="icon" and @href="/assets/mark.png"]'));
         Assert::assertCount(1, $page->filterXPath('//img[@src="/assets/mark.png"]'));
-        Assert::assertCount(1, $page->filterXPath('//header[normalize-space(.)="MOSAIC"]//img[@src="/assets/mark.png"]'));
+        Assert::assertCount(
+            1,
+            $page->filterXPath('//header[normalize-space(.)="MOSAIC"]//img[@src="/assets/mark.png"]'),
+        );
         Assert::assertCount(1, $page->filterXPath('//img[@src="/assets/landscape.webp"]'));
-        Assert::assertSame(['MOSAIC v'.Version::current()], $page->filterXPath('//footer/pre')->extract(['_text']));
-        Assert::assertStringContainsString("img-src 'self'", $client->getResponse()->headers->get('Content-Security-Policy'));
+        Assert::assertSame(['MOSAIC v' . Version::current()], $page->filterXPath('//footer/pre')->extract(['_text']));
+        Assert::assertStringContainsString(
+            "img-src 'self'",
+            $client->getResponse()->headers->get('Content-Security-Policy'),
+        );
     }
 }

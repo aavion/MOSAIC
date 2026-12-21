@@ -29,14 +29,18 @@ final readonly class UpdateFeed
     }
 
     /** Keep the last good notice available even while another request refreshes it. */
-    public function get(UpdateSettings $settings, string $installed, ?string $channel, bool $manual = false): UpdateResult
-    {
+    public function get(
+        UpdateSettings $settings,
+        string $installed,
+        ?string $channel,
+        bool $manual = false,
+    ): UpdateResult {
         $check = UpdateCheck::forBuild($installed, $channel);
         if (!$settings->enabled || null === $check) {
             return new UpdateResult(null);
         }
 
-        $key = 'mosaic.updates.'.hash('sha256', $settings->source."\0".$check->parameter());
+        $key = 'mosaic.updates.' . hash('sha256', $settings->source . "\0" . $check->parameter());
         $interval = $settings->interval * 60;
         try {
             $previous = $this->cache->getItem($key)->get();
@@ -72,7 +76,7 @@ final readonly class UpdateFeed
         try {
             [$notice, $etag] = $this->fetch($source, $check, $notice, $etag);
             $failed = false;
-        } catch (ExceptionInterface|\UnexpectedValueException|\JsonException) {
+        } catch (ExceptionInterface | \UnexpectedValueException | \JsonException) {
             $failed = true;
         }
 
@@ -86,7 +90,11 @@ final readonly class UpdateFeed
         return new UpdateResult($notice, $failed ? null : $checked);
     }
 
-    /** Only another manual check can satisfy a click, even just after an automatic refresh. */
+    /**
+     * Only another manual check can satisfy a click, even just after an automatic refresh.
+     *
+     * @param array{checked: int, failed: bool, manual?: bool, notice: ?UpdateNotice, etag: ?string}|null $snapshot
+     */
     private function cached(?array $snapshot, int $interval, bool $manual): ?UpdateResult
     {
         if (null === $snapshot || ($manual && !($snapshot['manual'] ?? false))) {

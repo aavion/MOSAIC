@@ -9,21 +9,40 @@ use Symfony\Component\Ldap\Entry;
 use Symfony\Component\Ldap\Ldap;
 use Symfony\Component\Ldap\LdapInterface;
 
-/** Search with a read-only account, then bind with the exact returned DN over verified LDAPS. */
+/**
+ * Search with a read-only account, then bind with the exact returned DN over verified LDAPS.
+ *
+ * @phpstan-import-type Provider from \App\Configuration\SecuritySettings
+ * @phpstan-type ConnectionOptions array{
+ *     host: string, port: int, encryption: 'ssl', options: array{x_tls_require_cert: int, network_timeout: int}
+ * }
+ */
 final readonly class LdapLogin
 {
-    /** @param null|\Closure(string, array): LdapInterface $connect Creates a new connection per operation. */
+    /**
+     * Create a new connection per operation.
+     *
+     * @param null|\Closure(string, ConnectionOptions): LdapInterface $connect
+     */
     public function __construct(private ?\Closure $connect = null)
     {
     }
 
-    /** Probe only the read-only account. Do not query directory entries or test a user's password. */
+    /**
+     * Probe only the read-only account. Do not query directory entries or test a user's password.
+     *
+     * @param Provider $config
+     */
     public function checkBind(#[\SensitiveParameter] array $config): void
     {
         $this->connection($config);
     }
 
-    /** Reject empty passwords before LDAP can interpret a bind as anonymous. */
+    /**
+     * Reject empty passwords before LDAP can interpret a bind as anonymous.
+     *
+     * @param Provider $config
+     */
     public function authenticate(
         #[\SensitiveParameter] array $config,
         #[\SensitiveParameter] string $username,
@@ -36,13 +55,21 @@ final readonly class LdapLogin
         return $this->lookup($config, $username, $password);
     }
 
-    /** Refresh by immutable attribute. No user password is available on this path. */
+    /**
+     * Refresh by immutable attribute. No user password is available on this path.
+     *
+     * @param Provider $config
+     */
     public function renew(#[\SensitiveParameter] array $config, string $subject): Principal
     {
         return $this->lookup($config, $subject, null);
     }
 
-    /** Require one directory match and never interpolate raw filter values. */
+    /**
+     * Require one directory match and never interpolate raw filter values.
+     *
+     * @param Provider $config
+     */
     private function lookup(
         #[\SensitiveParameter] array $config,
         string $value,
@@ -71,11 +98,17 @@ final readonly class LdapLogin
         return $this->profile($config, $entries[0]);
     }
 
-    /** Symfony applies the TLS certificate requirement before opening the connection. */
+    /**
+     * Symfony applies the TLS certificate requirement before opening the connection.
+     *
+     * @param Provider $config
+     */
     private function connection(#[\SensitiveParameter] array $config): LdapInterface
     {
-        if ('ldap' !== $config['type'] || !filter_var($config['host'], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
-            || '' === trim($config['bind_dn']) || '' === $config['bind_password']) {
+        if (
+            'ldap' !== $config['type'] || !filter_var($config['host'], FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+            || '' === trim($config['bind_dn']) || '' === $config['bind_password']
+        ) {
             throw new IdentityFailure();
         }
         $ldap = ($this->connect ?? Ldap::create(...))('ext_ldap', [
@@ -87,7 +120,11 @@ final readonly class LdapLogin
         return $ldap;
     }
 
-    /** LDAP can return many values per attribute. Only group membership may be a list. */
+    /**
+     * LDAP can return many values per attribute. Only group membership may be a list.
+     *
+     * @param Provider $config
+     */
     private function profile(#[\SensitiveParameter] array $config, Entry $entry): Principal
     {
         $fields = [$config['groups'] => $entry->getAttribute($config['groups'], false) ?? []];

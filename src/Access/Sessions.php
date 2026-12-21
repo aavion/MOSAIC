@@ -33,8 +33,10 @@ final readonly class Sessions
     {
         $header = $request->headers->get('Authorization', '');
         $local = $config->authenticate($header);
-        if ($local || !$config->security->provider || $request->getSchemeAndHttpHost() !== $config->security->origin
-            || !preg_match('/\ABearer (\S{32,4096})\z/i', $header, $match)) {
+        if (
+            $local || !$config->security->provider || $request->getSchemeAndHttpHost() !== $config->security->origin
+            || !preg_match('/\ABearer (\S{32,4096})\z/i', $header, $match)
+        ) {
             return $local;
         }
         $session = $this->server->session($match[1], $config->security->resource());
@@ -74,7 +76,15 @@ final readonly class Sessions
         if (!$record || !$config->security->provider || $record['version'] !== $config->security->version()) {
             return null;
         }
-        $identity = new Principal($record['id'], '', [], $record['issuer'], [], $record['subject_token'], $record['expires']);
+        $identity = new Principal(
+            $record['id'],
+            '',
+            [],
+            $record['issuer'],
+            [],
+            $record['subject_token'],
+            $record['expires'],
+        );
         try {
             return $this->profile($sessionId, $config, $identity);
         } catch (IdentityFailure) {
@@ -89,14 +99,21 @@ final readonly class Sessions
     {
         $key = $this->vault->derive('profile-cache');
         $cipher = new VaultCipher(base64_encode($key));
-        $name = 'mosaic.profile.'.hash('sha256', $key.$id);
+        $name = 'mosaic.profile.' . hash('sha256', $key . $id);
         $item = $this->cache->getItem($name);
         $now = $this->clock->now()->getTimestamp();
         if ('' === $principal->username && $item->isHit()) {
             [$data, $expires] = $cipher->open($name, $item->get());
             if ($expires > $now) {
-                return new Principal($principal->id, $data['username'], $data['groups'], $principal->issuer,
-                    $data['claims'], $principal->subjectToken, $principal->expiresAt);
+                return new Principal(
+                    $principal->id,
+                    $data['username'],
+                    $data['groups'],
+                    $principal->issuer,
+                    $data['claims'],
+                    $principal->subjectToken,
+                    $principal->expiresAt
+                );
             }
         }
         if ('' === $principal->username) {

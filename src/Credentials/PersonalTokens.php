@@ -40,8 +40,12 @@ final readonly class PersonalTokens
     {
         $scope = self::scope($caller, $service);
         $code = bin2hex(random_bytes(16));
-        $this->vault->put('credential-code', $scope, ['digest' => hash('sha256', $code)],
-            $this->clock->now()->getTimestamp() + self::LIFETIME);
+        $this->vault->put(
+            'credential-code',
+            $scope,
+            ['digest' => hash('sha256', $code)],
+            $this->clock->now()->getTimestamp() + self::LIFETIME
+        );
 
         return $code;
     }
@@ -61,8 +65,10 @@ final readonly class PersonalTokens
         $service->auth->headers($value);
         $this->vault->locked($scope, function () use ($scope, $code, $value) {
             $pending = $this->vault->get('credential-code', $scope);
-            if (!$pending || !hash_equals($pending['digest'], hash('sha256', $code))
-                || null === $this->vault->pull('credential-code', $scope)) {
+            if (
+                !$pending || !hash_equals($pending['digest'], hash('sha256', $code))
+                || null === $this->vault->pull('credential-code', $scope)
+            ) {
                 throw new ToolFailure('invalid_credential_code');
             }
             $this->vault->put('credential', $scope, ['value' => $value]);
@@ -86,6 +92,6 @@ final readonly class PersonalTokens
             throw new ToolFailure('personal_credentials_disabled', 403);
         }
 
-        return $caller->key().'.'.$service->targetKey();
+        return $caller->key() . '.' . $service->targetKey();
     }
 }

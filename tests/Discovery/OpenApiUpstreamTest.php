@@ -106,10 +106,18 @@ final class OpenApiUpstreamTest extends TestCase
     /** A revoked token must invalidate its cached catalog without repeating the request. */
     public function testRefusedRefresh(): void
     {
-        $http = new MockHttpClient([new MockResponse(self::SPEC), new MockResponse('Private diagnostic', ['http_code' => 401])]);
+        $http = new MockHttpClient([
+            new MockResponse(self::SPEC),
+            new MockResponse('Private diagnostic', ['http_code' => 401]),
+        ]);
         $clock = new MockClock();
-        $discovery = new Discovery(new McpUpstream($http), new OpenApiUpstream($http), new ArrayAdapter(),
-            new LockFactory(new InMemoryStore()), $clock);
+        $discovery = new Discovery(
+            new McpUpstream($http),
+            new OpenApiUpstream($http),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $clock
+        );
         $caller = new Principal('alex', 'alex', []);
         $service = $this->service('good');
         self::assertCount(1, $discovery->operations($service, $caller));
@@ -126,8 +134,11 @@ final class OpenApiUpstreamTest extends TestCase
     /** A broken first service must not prevent discovery or execution of a healthy second one. */
     public function testServiceIsolation(): void
     {
-        $http = new MockHttpClient(static fn (string $method, string $url) => match ($method.' '.$url) {
-            'GET https://bad.example.org/v1/openapi.yaml' => new MockResponse('Private diagnostic', ['http_code' => 500]),
+        $http = new MockHttpClient(static fn (string $method, string $url) => match ($method . ' ' . $url) {
+            'GET https://bad.example.org/v1/openapi.yaml' => new MockResponse(
+                'Private diagnostic',
+                ['http_code' => 500],
+            ),
             'GET https://good.example.org/v1/openapi.yaml' => new MockResponse(self::SPEC),
             'GET https://good.example.org/v1/forecast' => new JsonMockResponse(['temperature' => 12]),
             default => self::fail('Unexpected upstream request.'),
@@ -137,8 +148,12 @@ final class OpenApiUpstreamTest extends TestCase
         $locks = new LockFactory(new InMemoryStore());
         $mcp = new McpUpstream($http);
         $discovery = new Discovery($mcp, new OpenApiUpstream($http), $cache, $locks, $clock);
-        $gateway = new Gateway(new HttpExecutor($http), new Activity($cache, $clock, $locks, new NullLogger()), $mcp,
-            new Assistant(new ModelClient($http)));
+        $gateway = new Gateway(
+            new HttpExecutor($http),
+            new Activity($cache, $clock, $locks, new NullLogger()),
+            $mcp,
+            new Assistant(new ModelClient($http))
+        );
         $connections = ['bad' => $this->service('bad'), 'good' => $this->service('good')];
         $config = new GatewayConfig([], $connections, Decision::Permit, []);
         $caller = new Principal('alex', 'alex', []);
@@ -172,8 +187,15 @@ final class OpenApiUpstreamTest extends TestCase
     private function service(string $id): Connection
     {
         return new Connection(
-            $id, $id, $id, "https://$id.example.org/v1/", new Policy(), [], 'synthetic-token',
-            new DiscoveryOptions(60, false, []), new OpenApiSource('/openapi.yaml'),
+            $id,
+            $id,
+            $id,
+            "https://$id.example.org/v1/",
+            new Policy(),
+            [],
+            'synthetic-token',
+            new DiscoveryOptions(60, false, []),
+            new OpenApiSource('/openapi.yaml'),
         );
     }
 }

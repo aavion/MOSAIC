@@ -11,7 +11,15 @@ final class InlineAdvice
 {
     private const NAME = 'mosaic_advice';
 
-    /** Declare only the return value. The model receives no execution parameters or upstream functions. */
+    /**
+     * Declare only the return value. The model receives no execution parameters or upstream functions.
+     *
+     * @return array{
+     *     tools: list<array{type: 'function', function: array<string, mixed>}>,
+     *     tool_choice: array{type: 'function', function: array{name: string}},
+     *     parallel_tool_calls: false
+     * }
+     */
     public static function options(): array
     {
         $function = [
@@ -38,17 +46,21 @@ final class InlineAdvice
     public static function arguments(#[\SensitiveParameter] \stdClass $message): string
     {
         $calls = $message->tool_calls ?? null;
-        if (!is_array($calls) || 1 !== count($calls) || 'function' !== ($calls[0]->type ?? null)
+        if (
+            !is_array($calls) || 1 !== count($calls) || 'function' !== ($calls[0]->type ?? null)
             || self::NAME !== ($calls[0]->function->name ?? null) || !is_string($calls[0]->function->arguments ?? null)
-            || !in_array($message->content ?? null, [null, ''], true)) {
+            || !in_array($message->content ?? null, [null, ''], true)
+        ) {
             throw new ToolFailure('invalid_assistant_response', 502);
         }
         $arguments = $calls[0]->function->arguments;
         $data = json_decode($arguments, depth: 8, flags: JSON_THROW_ON_ERROR);
-        if (!$data instanceof \stdClass || 2 !== count((array) $data)
+        if (
+            !$data instanceof \stdClass || 2 !== count((array) $data)
             || !is_string($data->answer ?? null) || !preg_match('/[^\s\p{C}]/u', $data->answer)
             || !is_array($data->recommendations ?? null) || count($data->recommendations) > 5
-            || array_filter($data->recommendations, 'is_string') !== $data->recommendations) {
+            || array_filter($data->recommendations, 'is_string') !== $data->recommendations
+        ) {
             throw new ToolFailure('invalid_assistant_response', 502);
         }
 

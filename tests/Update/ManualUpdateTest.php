@@ -29,8 +29,12 @@ final class ManualUpdateTest extends TestCase
     {
         $this->clock = new MockClock();
         $this->http = new MockHttpClient();
-        $this->feed = new UpdateFeed($this->http, new ArrayAdapter(clock: $this->clock),
-            new LockFactory(new InMemoryStore()), $this->clock);
+        $this->feed = new UpdateFeed(
+            $this->http,
+            new ArrayAdapter(clock: $this->clock),
+            new LockFactory(new InMemoryStore()),
+            $this->clock
+        );
     }
 
     /** The first click revalidates even a recent automatic result and restarts the eight-hour interval. */

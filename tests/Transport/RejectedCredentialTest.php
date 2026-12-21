@@ -29,7 +29,7 @@ final class RejectedCredentialTest extends WebTestCase
     /** Use a personal override before a synthetic service account and isolate the vault per test. */
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $this->key = bin2hex(random_bytes(24));
         $_SERVER['TEST_RECOVERY_HASH'] = hash('sha256', $this->key);
         $_SERVER['TEST_RECOVERY_LOGIN'] = 'shared:old%40login';
@@ -59,14 +59,19 @@ final class RejectedCredentialTest extends WebTestCase
                 description: Run the fetch step.
                 steps: [{id: fetch, tool: api_fetch}]
             YAML;
-        $auth = "{type: basic, credentials: '%env(TEST_RECOVERY_LOGIN)%', providers: [{type: personal}, {type: service}]}";
-        (new Filesystem())->dumpFile($this->directory.'/gateway.yaml', str_replace('LOGIN', $auth, $profile));
-        $this->client = self::createClient([], ['REMOTE_ADDR' => '2001:db8::'.bin2hex(random_bytes(2))]);
+        $auth = "{type: basic, credentials: '%env(TEST_RECOVERY_LOGIN)%',"
+            . " providers: [{type: personal}, {type: service}]}";
+        (new Filesystem())->dumpFile($this->directory . '/gateway.yaml', str_replace('LOGIN', $auth, $profile));
+        $this->client = self::createClient([], ['REMOTE_ADDR' => '2001:db8::' . bin2hex(random_bytes(2))]);
         $this->client->disableReboot();
-        $vault = new Vault($this->directory.'/vault', base64_encode(random_bytes(32)));
+        $vault = new Vault($this->directory . '/vault', base64_encode(random_bytes(32)));
         $container = self::getContainer();
         $container->set(Vault::class, $vault);
-        $container->set(ConfigLoader::class, new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'gateway.yaml', $vault));
+        $container->set(ConfigLoader::class, new ConfigLoader(
+            new YamlFiles($this->directory, new ArrayAdapter()),
+            'gateway.yaml',
+            $vault,
+        ));
         $container->set('cache.app', new ArrayAdapter());
         $container->set('mosaic.upstream_client', $this->http = new MockHttpClient());
     }
@@ -82,7 +87,11 @@ final class RejectedCredentialTest extends WebTestCase
     /** A 401 offers a user action but only the owner can start it and supply a literal Basic login. */
     public function testOwnerReplacesRejectedLogin(): void
     {
-        $this->http->setResponseFactory([$this->refusal(), $this->refusal(), $ok = new JsonMockResponse(['ok' => true])]);
+        $this->http->setResponseFactory([
+            $this->refusal(),
+            $this->refusal(),
+            $ok = new JsonMockResponse(['ok' => true]),
+        ]);
         $failure = $this->post('/api/tools/api_fetch', [], 403);
         self::assertFalse($this->client->getResponse()->headers->has('WWW-Authenticate'));
         self::assertSame('credentials_rejected', $failure['error']);
@@ -90,8 +99,13 @@ final class RejectedCredentialTest extends WebTestCase
         self::assertSame('credential_start', $failure['action']);
         self::assertSame('api', $failure['service']);
         self::assertArrayNotHasKey('code', $failure);
-        $mcp = $this->post('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => 'call', 'arguments' => ['tool' => 'api_fetch', 'arguments' => (object) []]]])['result'];
+        $mcp = $this->post('/mcp', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => [
+                'name' => 'call',
+                'arguments' => ['tool' => 'api_fetch', 'arguments' => (object) []],
+            ],
+        ])['result'];
         self::assertTrue($mcp['isError']);
         self::assertSame($failure, $mcp['structuredContent']);
         self::assertSame($failure, json_decode($mcp['content'][0]['text'], true, flags: JSON_THROW_ON_ERROR));
@@ -108,7 +122,7 @@ final class RejectedCredentialTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertStringNotContainsString($login, $this->client->getResponse()->getContent());
         self::assertSame(['result' => ['ok' => true]], $this->post('/api/tools/api_fetch', []));
-        self::assertContains('Authorization: Basic '.base64_encode($login), $ok->getRequestOptions()['headers']);
+        self::assertContains('Authorization: Basic ' . base64_encode($login), $ok->getRequestOptions()['headers']);
         self::assertSame(3, $this->http->getRequestsCount());
 
         $this->http->setResponseFactory($this->refusal());
@@ -138,7 +152,9 @@ final class RejectedCredentialTest extends WebTestCase
         self::assertContains('api_fetch', array_column($page['items'], 'name'));
         self::assertSame('credentials_rejected', $page['unavailable']['remote']);
         self::assertSame('credential_start', $page['credential_actions']['spec']['action']);
-        $this->client->request('GET', self::ORIGIN.'/openapi.json', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$this->key]);
+        $this->client->request('GET', self::ORIGIN . '/openapi.json', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $this->key,
+        ]);
         self::assertResponseIsSuccessful();
         $doc = json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame($page['credential_actions'], $doc['x-credential-actions']);
@@ -173,20 +189,28 @@ final class RejectedCredentialTest extends WebTestCase
     public function testNoSetup(string $tool, int $status): void
     {
         $this->http->setResponseFactory($this->refusal($status));
-        self::assertSame(['error' => 'upstream_rejected'], $this->post('/api/tools/'.$tool, [], 502));
+        self::assertSame(['error' => 'upstream_rejected'], $this->post('/api/tools/' . $tool, [], 502));
         self::assertSame(1, $this->http->getRequestsCount());
     }
 
     /** Never expose the upstream body or challenge, even when it mentions a different HTTP status. */
     private function refusal(int $status = 401): MockResponse
     {
-        return new MockResponse('private diagnostic 401', ['http_code' => $status, 'response_headers' => ['WWW-Authenticate: Basic realm="private"']]);
+        return new MockResponse('private diagnostic 401', [
+            'http_code' => $status,
+            'response_headers' => ['WWW-Authenticate: Basic realm="private"'],
+        ]);
     }
 
-    /** Exercise only the public gateway and MCP routes. */
+    /**
+     * Exercise only the public gateway and MCP routes.
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
     private function post(string $path, array $data, int $status = 200): array
     {
-        $this->client->request('POST', self::ORIGIN.$path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.$this->key,
+        $this->client->request('POST', self::ORIGIN . $path, server: ['HTTP_AUTHORIZATION' => 'Bearer ' . $this->key,
             'CONTENT_TYPE' => 'application/json'], content: json_encode((object) $data, JSON_THROW_ON_ERROR));
         self::assertResponseStatusCodeSame($status);
         $body = $this->client->getResponse()->getContent();

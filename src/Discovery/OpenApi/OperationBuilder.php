@@ -16,13 +16,17 @@ final readonly class OperationBuilder
     {
     }
 
-    /** @return array{description: string, method: string, path: string, mapping: HttpMapping, inputSchema: array} */
+    /**
+     * @return array{
+     *     description: string, method: string, path: string, mapping: HttpMapping, inputSchema: array<string, mixed>
+     * }
+     */
     public function build(string $method, string $path, \stdClass $item, \stdClass $operation): array
     {
         if (!in_array($method, ['get', 'post', 'put', 'patch', 'delete'], true)) {
             throw new ToolFailure('unsupported_method', 503);
         }
-        $description = $operation->summary ?? $operation->description ?? strtoupper($method).' '.$path;
+        $description = $operation->summary ?? $operation->description ?? strtoupper($method) . ' ' . $path;
         $checkResponses = $this->requiresResponses || property_exists($operation, 'responses');
         if (!is_string($description) || ($checkResponses && !($operation->responses ?? null) instanceof \stdClass)) {
             throw new ToolFailure('invalid_operation', 503);
@@ -49,7 +53,14 @@ final readonly class OperationBuilder
         ];
     }
 
-    /** Operation parameters override the same name and location inherited from the path. */
+    /**
+     * Operation parameters override the same name and location inherited from the path.
+     *
+     * @return array{
+     *     array<string, \stdClass>, list<string>,
+     *     array{path: list<string>, query: list<string>, arrays: array<string, bool>}
+     * }
+     */
     private function parameters(\stdClass $item, \stdClass $operation): array
     {
         $properties = $required = [];
@@ -81,8 +92,10 @@ final readonly class OperationBuilder
     /** Return the form explode flag. Empty query arrays have no unambiguous representation. */
     private function queryArray(\stdClass $parameter, \stdClass $schema): bool
     {
-        if ('query' !== $parameter->in || 'array' !== ($schema->type ?? null)
-            || !in_array($schema->items->type ?? null, self::SCALARS, true)) {
+        if (
+            'query' !== $parameter->in || 'array' !== ($schema->type ?? null)
+            || !in_array($schema->items->type ?? null, self::SCALARS, true)
+        ) {
             throw new ToolFailure('unsupported_parameter_type', 503);
         }
         if (!property_exists($schema, 'minItems') || in_array($schema->minItems, [0, 0.0], true)) {
@@ -92,7 +105,11 @@ final readonly class OperationBuilder
         return $parameter->explode ?? true;
     }
 
-    /** Disallow duplicates in a single declaration before merging the two scopes. */
+    /**
+     * Disallow duplicates in a single declaration before merging the two scopes.
+     *
+     * @return array<string, \stdClass> Parameters keyed by location and name.
+     */
     private function index(\stdClass $node): array
     {
         if (!property_exists($node, 'parameters')) {
@@ -104,11 +121,13 @@ final readonly class OperationBuilder
         $result = [];
         foreach ($node->parameters as $raw) {
             $param = $this->references->resolve($raw, 'parameters');
-            if (!is_string($param->name ?? null) || !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $param->name)
-                || !in_array($param->in ?? null, ['path', 'query'], true)) {
+            if (
+                !is_string($param->name ?? null) || !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $param->name)
+                || !in_array($param->in ?? null, ['path', 'query'], true)
+            ) {
                 throw new ToolFailure('unsupported_parameter', 503);
             }
-            $key = $param->in.':'.$param->name;
+            $key = $param->in . ':' . $param->name;
             if (isset($result[$key])) {
                 throw new ToolFailure('duplicate_parameter', 503);
             }
@@ -132,7 +151,11 @@ final readonly class OperationBuilder
             && (!property_exists($parameter, 'allowReserved') || false === $parameter->allowReserved);
     }
 
-    /** Allow literal segments or one complete path placeholder per segment. */
+    /**
+     * Allow literal segments or one complete path placeholder per segment.
+     *
+     * @param list<string> $parameters
+     */
     private function checkPath(string $path, array $parameters): void
     {
         if (strlen($path) > 2048 || !str_starts_with($path, '/') || str_contains($path, '//')) {
@@ -153,12 +176,19 @@ final readonly class OperationBuilder
         }
     }
 
-    /** JSON payloads stay under body so callers cannot confuse them with query fields. */
+    /**
+     * JSON payloads stay under body so callers cannot confuse them with query fields.
+     *
+     * @param list<string> $required
+     */
     private function body(mixed $node, array &$required): \stdClass
     {
         $body = $this->references->resolve($node, 'requestBodies');
         $json = $body->content->{'application/json'} ?? null;
-        if (!$json instanceof \stdClass || !isset($json->schema) || (property_exists($body, 'required') && !is_bool($body->required))) {
+        if (
+            !$json instanceof \stdClass || !isset($json->schema)
+            || (property_exists($body, 'required') && !is_bool($body->required))
+        ) {
             throw new ToolFailure('unsupported_request_body', 503);
         }
         if ($body->required ?? false) {

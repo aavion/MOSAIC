@@ -22,7 +22,14 @@ final readonly class Registration
     {
     }
 
-    /** Retain only the metadata needed to display consent and bind future exchanges. */
+    /**
+     * Retain only the metadata needed to display consent and bind future exchanges.
+     *
+     * @return array{
+     *     client_name: string, redirect_uris: list<string>, client_id: string, client_id_issued_at: int,
+     *     token_endpoint_auth_method: 'none', grant_types: list<string>, response_types: list<string>, scope: string
+     * }
+     */
     public function create(Request $request, SecuritySettings $settings): array
     {
         $body = Parameters::body($request, 'application/json');
@@ -65,15 +72,22 @@ final readonly class Registration
         });
     }
 
-    /** Ignore optional URLs and other metadata. Never fetch client-supplied documents. */
+    /**
+     * Ignore optional URLs and other metadata. Never fetch client-supplied documents.
+     *
+     * @param list<string> $hosts
+     */
     private function validate(\stdClass $input, array $hosts): void
     {
         $name = $input->client_name;
         $grants = $input->grant_types;
-        if ('none' !== ($input->token_endpoint_auth_method ?? null) || property_exists($input, 'client_secret')
+        if (
+            'none' !== ($input->token_endpoint_auth_method ?? null) || property_exists($input, 'client_secret')
             || ['code'] !== $input->response_types || Scope::Mcp->value !== $input->scope
-            || !is_string($name) || '' === trim($name) || strlen($name) > 128 || preg_match('/[\p{Cc}\p{Cf}<>]/u', $name)
-            || !in_array($grants, [self::GRANTS, array_reverse(self::GRANTS), ['authorization_code']], true)) {
+            || !is_string($name) || '' === trim($name) || strlen($name) > 128
+            || preg_match('/[\p{Cc}\p{Cf}<>]/u', $name)
+            || !in_array($grants, [self::GRANTS, array_reverse(self::GRANTS), ['authorization_code']], true)
+        ) {
             throw new OAuthFailure('invalid_client_metadata');
         }
         $redirects = $input->redirect_uris ?? null;
@@ -88,19 +102,27 @@ final readonly class Registration
         }
     }
 
-    /** Require HTTPS outside literal loopback. Preserve the exact callback, including port and query. */
+    /**
+     * Require HTTPS outside literal loopback. Preserve the exact callback, including port and query.
+     *
+     * @param list<string> $allowedHosts
+     */
     public static function requireRedirect(mixed $uri, array $allowedHosts): void
     {
-        if (!is_string($uri) || strlen($uri) > 2048 || !filter_var($uri, FILTER_VALIDATE_URL) || strpbrk($uri, "\\#")
-            || preg_match('/%(?![0-9a-f]{2})|%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i', $uri)) {
+        if (
+            !is_string($uri) || strlen($uri) > 2048 || !filter_var($uri, FILTER_VALIDATE_URL) || strpbrk($uri, "\\#")
+            || preg_match('/%(?![0-9a-f]{2})|%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i', $uri)
+        ) {
             throw new OAuthFailure('invalid_redirect_uri');
         }
         $parts = parse_url($uri);
         $host = strtolower($parts['host'] ?? '');
         $loopback = 'http' === $parts['scheme'] && in_array($host, ['127.0.0.1', '[::1]'], true);
-        if ('' === $host || isset($parts['user']) || isset($parts['pass']) || 0 === ($parts['port'] ?? null)
+        if (
+            '' === $host || isset($parts['user']) || isset($parts['pass']) || 0 === ($parts['port'] ?? null)
             || (!$loopback && 'https' !== $parts['scheme'])
-            || ($allowedHosts && !in_array($host, $allowedHosts, true))) {
+            || ($allowedHosts && !in_array($host, $allowedHosts, true))
+        ) {
             throw new OAuthFailure('invalid_redirect_uri');
         }
         try {

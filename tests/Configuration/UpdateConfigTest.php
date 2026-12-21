@@ -14,7 +14,11 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Yaml\Yaml;
 
-/** Exercise the update feed settings without network access or deployment secrets. */
+/**
+ * Exercise the update feed settings without network access or deployment secrets.
+ *
+ * @phpstan-type Options array<string, scalar|array{}>
+ */
 final class UpdateConfigTest extends TestCase
 {
     private string $directory;
@@ -22,7 +26,7 @@ final class UpdateConfigTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->directory);
         $this->loader = new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'gateway.yaml');
     }
@@ -50,7 +54,11 @@ final class UpdateConfigTest extends TestCase
         self::assertEquals($defaults, $this->load());
     }
 
-    /** Invalid feed settings cannot become a request snapshot. */
+    /**
+     * Invalid feed settings cannot become a request snapshot.
+     *
+     * @param Options $options
+     */
     #[DataProvider('invalidOptions')]
     public function testInvalidSettings(array $options): void
     {
@@ -58,17 +66,22 @@ final class UpdateConfigTest extends TestCase
         $this->load($options);
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{Options}> */
     public static function invalidOptions(): iterable
     {
         yield 'unknown key' => [['headers' => []]];
         yield 'string switch' => [['enabled' => 'false']];
         foreach ([-1, 0, 1.5, '60', 43_201] as $interval) {
-            yield 'interval '.$interval => [['interval' => $interval]];
+            yield 'interval ' . $interval => [['interval' => $interval]];
         }
-        foreach (['http://host', '/path', 'https://name:password@host', 'https://@host', 'https://host#fragment',
-            'https://host/path\\name', 'https://host:65536/', 'https://host:0/', '%env(URL)%', 'https://host/%env(KEY)%',
-            'https://host/<script>', 'https://host/"', 'https://host/?key=%env(KEY)%'] as $url) {
+        foreach (
+            [
+                'http://host', '/path', 'https://name:password@host', 'https://@host', 'https://host#fragment',
+                'https://host/path\\name', 'https://host:65536/', 'https://host:0/', '%env(URL)%',
+                'https://host/%env(KEY)%',
+                'https://host/<script>', 'https://host/"', 'https://host/?key=%env(KEY)%'
+            ] as $url
+        ) {
             yield $url => [['source' => $url]];
         }
     }
@@ -77,15 +90,19 @@ final class UpdateConfigTest extends TestCase
     public function testDownloadUrls(): void
     {
         self::assertTrue(UpdateSettings::validUrl('https://download.example.org/files?file=a%20b&build=1'));
-        self::assertFalse(UpdateSettings::validUrl('https://download.example.org/'.str_repeat('x', 2048)));
+        self::assertFalse(UpdateSettings::validUrl('https://download.example.org/' . str_repeat('x', 2048)));
         self::assertFalse(UpdateSettings::validUrl('javascript:alert(1)'));
     }
 
-    /** Reuse one loader and its file cache across revisions. */
+    /**
+     * Reuse one loader and its file cache across revisions.
+     *
+     * @param Options|null $options
+     */
     private function load(?array $options = null): UpdateSettings
     {
         $yaml = null === $options ? 'connections: []' : Yaml::dump(['settings' => ['updates' => $options]], 4);
-        file_put_contents($this->directory.'/gateway.yaml', $yaml);
+        file_put_contents($this->directory . '/gateway.yaml', $yaml);
 
         return $this->loader->load()->updates;
     }

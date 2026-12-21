@@ -18,7 +18,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpClient\Psr18Client;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** One bounded SDK connection per discovery or call. No client headers are forwarded. */
+/**
+ * One bounded SDK connection per discovery or call. No client headers are forwarded.
+ *
+ * @phpstan-import-type Listing from RemoteTools
+ */
 final readonly class McpUpstream
 {
     public function __construct(
@@ -26,7 +30,7 @@ final readonly class McpUpstream
     ) {
     }
 
-    /** Fetch all pages before allowing publication of the snapshot. */
+    /** @return Listing Fetch all pages before allowing publication of the snapshot. */
     public function discover(Connection $service, ?Deadline $deadline = null): array
     {
         return $this->connected($service, function (Client $client) use ($service, $deadline) {
@@ -54,11 +58,19 @@ final readonly class McpUpstream
         }, $deadline);
     }
 
-    /** Send the original remote name once. Never expose a raw protocol error. */
+    /**
+     * Send the original remote name once. Never expose a raw protocol error.
+     *
+     * @return array{result: mixed}
+     */
     public function execute(Entry $entry, \stdClass $input, ?Deadline $deadline = null): array
     {
         return $this->connected($entry->service, function (Client $client) use ($entry, $input, $deadline) {
-            $response = $client->callTool($entry->operation->upstreamName, (array) $input, timeoutSeconds: $deadline?->remaining());
+            $response = $client->callTool(
+                $entry->operation->upstreamName,
+                (array) $input,
+                timeoutSeconds: $deadline?->remaining()
+            );
             if ($response->isError) {
                 throw new ToolFailure('upstream_rejected', 502);
             }
@@ -68,7 +80,13 @@ final readonly class McpUpstream
         }, $deadline);
     }
 
-    /** Use handshake-era Streamable HTTP for upstream interoperability. */
+    /**
+     * Use handshake-era Streamable HTTP for upstream interoperability.
+     *
+     * @template T of array<array-key, mixed>
+     * @param callable(Client): T $action
+     * @return T
+     */
     private function connected(Connection $service, callable $action, ?Deadline $deadline): array
     {
         $deadline?->remaining();

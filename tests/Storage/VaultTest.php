@@ -25,7 +25,7 @@ final class VaultTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->path = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $this->key = base64_encode(random_bytes(32));
         $this->clock = new MockClock('@1700000000');
         $this->vault = new Vault($this->path, $this->key, $this->clock);
@@ -39,7 +39,7 @@ final class VaultTest extends TestCase
     /** No state on disk or usable derived keys without a complete key ring. */
     public function testMissingOrInvalidKeys(): void
     {
-        foreach ([null, '', 'not-base64', base64_encode('too short'), $this->key.',?'] as $keys) {
+        foreach ([null, '', 'not-base64', base64_encode('too short'), $this->key . ',?'] as $keys) {
             $vault = new Vault($this->path, $keys);
             self::assertFalse($vault->configured());
             $vault->cleanup();
@@ -58,15 +58,15 @@ final class VaultTest extends TestCase
     {
         $value = ['token' => 'private-token', 'list' => [null, true, 1.0, ['field' => 'value']]];
         $this->vault->put('tokens', '../opaque-identifier', $value);
-        $file = glob($this->path.'/*.vault')[0];
+        $file = glob($this->path . '/*.vault')[0];
         self::assertSame(0700, fileperms($this->path) & 0777);
         self::assertSame(0600, fileperms($file) & 0777);
         self::assertStringNotContainsString('opaque-identifier', $file);
         self::assertStringNotContainsString('private-token', file_get_contents($file));
-        file_put_contents($this->path.'/.pending', 'partial');
+        file_put_contents($this->path . '/.pending', 'partial');
         $later = new Vault($this->path, $this->key, $this->clock);
         self::assertSame($value, $later->get('tokens', '../opaque-identifier'));
-        self::assertFileDoesNotExist($this->path.'/.pending');
+        self::assertFileDoesNotExist($this->path . '/.pending');
         $later->put('tokens', '../opaque-identifier', ['replacement']);
         self::assertSame(['replacement'], $this->vault->pull('tokens', '../opaque-identifier'));
         self::assertNull($later->pull('tokens', '../opaque-identifier'));
@@ -79,7 +79,7 @@ final class VaultTest extends TestCase
         $this->vault->put('tokens', 'a', ['permanent']);
         $this->vault->put('codes', 'b', ['temporary'], 1700000001);
         $key = base64_encode(random_bytes(32));
-        $transition = new Vault($this->path, $key.','.$this->key, $this->clock);
+        $transition = new Vault($this->path, $key . ',' . $this->key, $this->clock);
         self::assertSame(['permanent'], $transition->get('tokens', 'a'));
         self::assertSame(32, strlen($transition->derive('purpose')));
         self::assertNotSame($transition->derive('purpose'), $transition->derive('other'));
@@ -106,10 +106,10 @@ final class VaultTest extends TestCase
         }
         $this->clock->sleep(1);
         $this->vault->cleanup(2);
-        self::assertCount(3, glob($this->path.'/*/*.vault'));
+        self::assertCount(3, glob($this->path . '/*/*.vault'));
         $this->vault->put('codes', 'later', ['live'], 1700000004);
         $this->vault->cleanup(3);
-        self::assertCount(1, glob($this->path.'/*/*.vault'));
+        self::assertCount(1, glob($this->path . '/*/*.vault'));
         $this->vault->cleanup(3);
         self::assertSame(['live'], $this->vault->get('codes', 'later'));
         $this->clock->sleep(3);
@@ -134,7 +134,11 @@ final class VaultTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function unsafeChanges(): iterable
     {
-        foreach (['modify', 'truncate', 'oversize', 'swap', 'link', 'hardlink', 'permissions', 'directory', 'staging'] as $change) {
+        foreach (
+            [
+                'modify', 'truncate', 'oversize', 'swap', 'link', 'hardlink', 'permissions', 'directory', 'staging'
+            ] as $change
+        ) {
             yield $change => [$change];
         }
     }
@@ -144,20 +148,20 @@ final class VaultTest extends TestCase
     public function testRejectUnsafeChange(string $change): void
     {
         $this->vault->put('test', 'id', ['private']);
-        $file = glob($this->path.'/*.vault')[0];
+        $file = glob($this->path . '/*.vault')[0];
         $this->vault->put('other', 'id', ['other']);
-        $other = array_values(array_diff(glob($this->path.'/*.vault'), [$file]))[0];
+        $other = array_values(array_diff(glob($this->path . '/*.vault'), [$file]))[0];
         $bytes = file_get_contents($file);
         match ($change) {
-            'modify' => file_put_contents($file, ~$bytes[0].substr($bytes, 1)),
+            'modify' => file_put_contents($file, ~$bytes[0] . substr($bytes, 1)),
             'truncate' => file_put_contents($file, 'partial'),
             'oversize' => file_put_contents($file, str_repeat('x', 300000)),
             'swap' => copy($other, $file),
             'link' => unlink($file) && symlink($other, $file),
-            'hardlink' => link($file, $this->path.'/alias'),
+            'hardlink' => link($file, $this->path . '/alias'),
             'permissions' => chmod($file, 0644),
-            'directory' => rmdir($this->path.'/next') && symlink($this->path.'/current', $this->path.'/next'),
-            'staging' => symlink($file, $this->path.'/.pending'),
+            'directory' => rmdir($this->path . '/next') && symlink($this->path . '/current', $this->path . '/next'),
+            'staging' => symlink($file, $this->path . '/.pending'),
             default => self::fail('Unknown vault change.'),
         };
         $this->expectException(StorageFailure::class);

@@ -21,12 +21,17 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 
-/** Check the bytes that leave the application, including JSON escaping and policy filters. */
+/**
+ * Check the bytes that leave the application, including JSON escaping and policy filters.
+ *
+ * @phpstan-import-type CatalogData from Assistant
+ */
 final class PromptTest extends KernelTestCase
 {
     private MockHttpClient $http;
     private Assistant $assistant;
     private string $body = '';
+    /** @var CatalogData */
     private array $payload;
 
     protected function setUp(): void
@@ -87,8 +92,10 @@ final class PromptTest extends KernelTestCase
         $result = $this->assistant->ask($this->catalog([$op]), 'Which tool?');
         self::assertFalse($result['partial']);
         self::assertSame(['design', 'engineering'], $this->payload['groups']);
-        self::assertSame(['type' => 'string', 'minLength' => 1],
-            $this->payload['tools'][0]['inputSchema']['properties']['default']['items']);
+        self::assertSame(
+            ['type' => 'string', 'minLength' => 1],
+            $this->payload['tools'][0]['inputSchema']['properties']['default']['items']
+        );
         self::assertSame('sensitive-default', $item->default);
         foreach (['fixture-', 'sensitive-default', 'private', '007', '1007', 'example.org', 'POST'] as $value) {
             self::assertStringNotContainsString($value, $this->body);
@@ -102,8 +109,8 @@ final class PromptTest extends KernelTestCase
     #[TestWith(['', '', 'fixture-service'])]
     public function testSecretGuard(string $question, string $context, string $description): void
     {
-        $catalog = $this->catalog([$this->operation('wt_find', 'Find '.$description)], $context);
-        $this->reject($catalog, 'Check '.$question, 'unsafe_assistant_input');
+        $catalog = $this->catalog([$this->operation('wt_find', 'Find ' . $description)], $context);
+        $this->reject($catalog, 'Check ' . $question, 'unsafe_assistant_input');
     }
 
     /** Neither operator context nor an individual tool can force a truncated or over-budget request. */
@@ -126,28 +133,70 @@ final class PromptTest extends KernelTestCase
         }
     }
 
-    /** Use a static service to isolate the assistant from upstream discovery. */
+    /**
+     * Use a static service to isolate the assistant from upstream discovery.
+     *
+     * @param list<Operation> $tools
+     */
     private function catalog(array $tools, string $context = '', ?int $limit = null): Catalog
     {
-        $settings = new AssistantSettings('https://model.example.org/ask', 'guide', 'fixture-model',
+        $settings = new AssistantSettings(
+            'https://model.example.org/ask',
+            'guide',
+            'fixture-model',
             ['007' => 'engineering', '1007' => 'engineering', 'private-design' => 'design'],
-            ['wt_forecast' => 'Weather'], $context, 4096, $limit);
-        $service = new Connection('weather', 'Weather', 'wt', 'https://weather.example.org', new Policy(),
-            array_column($tools, null, 'name'), 'fixture-service');
-        $config = new GatewayConfig([], ['weather' => $service], Decision::Permit, ['private-help'], assistant: $settings);
-        $principal = new Principal('private-id', 'private-name', ['1007', '007', 'private-design', 'private-group'], 'private-issuer',
-            ['private-token' => 'fixture-claim'], 'fixture-subject');
+            ['wt_forecast' => 'Weather'],
+            $context,
+            4096,
+            $limit
+        );
+        $service = new Connection(
+            'weather',
+            'Weather',
+            'wt',
+            'https://weather.example.org',
+            new Policy(),
+            array_column($tools, null, 'name'),
+            'fixture-service'
+        );
+        $config = new GatewayConfig(
+            [],
+            ['weather' => $service],
+            Decision::Permit,
+            ['private-help'],
+            assistant: $settings
+        );
+        $principal = new Principal(
+            'private-id',
+            'private-name',
+            ['1007', '007', 'private-design', 'private-group'],
+            'private-issuer',
+            ['private-token' => 'fixture-claim'],
+            'fixture-subject'
+        );
 
         return new Catalog($principal, $config, self::getContainer()->get(Discovery::class));
     }
 
-    /** Include a private mapping that must never appear in chat messages. */
-    private function operation(string $name, string $text = 'Forecast', Decision $access = Decision::Permit, array $schema = ['type' => 'object']): Operation
-    {
+    /**
+     * Include a private mapping that must never appear in chat messages.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private function operation(
+        string $name,
+        string $text = 'Forecast',
+        Decision $access = Decision::Permit,
+        array $schema = ['type' => 'object']
+    ): Operation {
         return new Operation($name, $text, $schema, new Policy($access), 'private-operation', 'POST', '/private');
     }
 
-    /** Recommend the first supplied candidate, regardless of permission. */
+    /**
+     * Recommend the first supplied candidate, regardless of permission.
+     *
+     * @param array{body: string, ...} $options
+     */
     private function reply(string $method, string $url, array $options): JsonMockResponse
     {
         $this->body = $options['body'];
@@ -156,7 +205,8 @@ final class PromptTest extends KernelTestCase
         $output = ['answer' => 'Use this tool.', 'recommendations' => [$this->payload['tools'][0]['name']]];
 
         return new JsonMockResponse(['choices' => [[
-            'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => json_encode($output, JSON_THROW_ON_ERROR)],
+            'finish_reason' => 'stop',
+            'message' => ['role' => 'assistant', 'content' => json_encode($output, JSON_THROW_ON_ERROR)],
         ]]]);
     }
 }

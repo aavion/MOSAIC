@@ -7,7 +7,11 @@ namespace App\Workflow;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 
-/** One runner per outer call. Nested workflows share its limits but have separate result scopes. */
+/**
+ * One runner per outer call. Nested workflows share its limits but have separate result scopes.
+ *
+ * @phpstan-type WorkflowResult array{result: mixed, completed: list<string>, skipped: list<string>}
+ */
 final class Runner
 {
     private int $depth = 0;
@@ -18,7 +22,10 @@ final class Runner
     {
     }
 
-    /** @param \Closure(string, \stdClass): array{result: mixed} $invoke The gateway's authorized call path. */
+    /**
+     * @param \Closure(string, \stdClass): array{result: mixed, ...} $invoke The gateway's authorized call path.
+     * @return WorkflowResult
+     */
     public function run(Workflow $workflow, \stdClass $input, \Closure $invoke): array
     {
         if ($this->depth >= Workflow::MAX_DEPTH) {
@@ -32,7 +39,12 @@ final class Runner
         }
     }
 
-    /** Record a confirmed success before processing its result, even if a later limit fails. */
+    /**
+     * Record a confirmed success before processing its result, even if a later limit fails.
+     *
+     * @param \Closure(string, \stdClass): array{result: mixed, ...} $invoke
+     * @return WorkflowResult
+     */
     private function sequence(Workflow $workflow, \stdClass $input, \Closure $invoke): array
     {
         $context = ['input' => $input];
@@ -86,7 +98,12 @@ final class Runner
         return json_decode($json, depth: 65, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Suppress upstream data and retry hints. A failed side effect may already have taken place. */
+    /**
+     * Suppress upstream data and retry hints. A failed side effect may already have taken place.
+     *
+     * @param list<string> $completed
+     * @param list<string> $skipped
+     */
     private function failure(ToolFailure $error, ?string $active, array $completed, array $skipped): ToolFailure
     {
         $details = [

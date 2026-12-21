@@ -42,11 +42,12 @@ final readonly class CredentialController
     {
         try {
             $response = $this->dispatch($request);
-        } catch (InvalidConfiguration|StorageFailure) {
+        } catch (InvalidConfiguration | StorageFailure) {
             $response = $this->message('Credential storage is unavailable. Try again later.', 503);
         } catch (ToolFailure $error) {
             $response = $this->message(match ($error->getMessage()) {
-                'invalid_credential_code' => 'The code is invalid or expired. Request a new code through the user tool.',
+                'invalid_credential_code' =>
+                    'The code is invalid or expired. Request a new code through the user tool.',
                 'invalid_upstream_credential' => 'Check the credential format required by this service.',
                 'unauthorized' => 'Sign in through MOSAIC or enter a valid local MOSAIC API key.',
                 default => 'The request could not be completed. Check the service and reopen the form.',
@@ -55,7 +56,7 @@ final readonly class CredentialController
         $response->headers->add([
             'Cache-Control' => 'private, no-store',
             'Content-Security-Policy' => "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; "
-                ."base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                . "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
             'Referrer-Policy' => 'no-referrer',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -75,13 +76,23 @@ final readonly class CredentialController
         }
         $config = $this->config->load();
         $origin = $config->security->origin;
-        if (!$origin || !$request->isSecure() || $request->getSchemeAndHttpHost() !== $origin || $request->query->count()) {
+        if (
+            !$origin
+            || !$request->isSecure()
+            || $request->getSchemeAndHttpHost() !== $origin
+            || $request->query->count()
+        ) {
             throw new ToolFailure('unavailable', 404);
         }
         if ('POST' === $request->getRealMethod()) {
             $this->submit($request, $config);
             $response = $this->message('Credential saved. You can close this page and return to your client.', 200);
-            $response->headers->clearCookie(self::COOKIE, secure: true, httpOnly: true, sameSite: Cookie::SAMESITE_STRICT);
+            $response->headers->clearCookie(
+                self::COOKIE,
+                secure: true,
+                httpOnly: true,
+                sameSite: Cookie::SAMESITE_STRICT,
+            );
 
             return $response;
         }
@@ -94,8 +105,13 @@ final readonly class CredentialController
     {
         $csrf = bin2hex(random_bytes(32));
         $response = new Response(HtmlPage::Credential->render(['{{csrf}}' => $csrf]));
-        $response->headers->setCookie(Cookie::create(self::COOKIE, $csrf, time() + PersonalTokens::LIFETIME,
-            secure: true, sameSite: Cookie::SAMESITE_STRICT));
+        $response->headers->setCookie(Cookie::create(
+            self::COOKIE,
+            $csrf,
+            time() + PersonalTokens::LIFETIME,
+            secure: true,
+            sameSite: Cookie::SAMESITE_STRICT
+        ));
 
         return $response;
     }
@@ -107,8 +123,10 @@ final readonly class CredentialController
         if ('application/x-www-form-urlencoded' !== $type) {
             throw new ToolFailure('expected_form', 415);
         }
-        if ($request->headers->get('Content-Length', '0') > self::MAX_BODY
-            || strlen(stream_get_contents($request->getContent(true), self::MAX_BODY + 1)) > self::MAX_BODY) {
+        if (
+            $request->headers->get('Content-Length', '0') > self::MAX_BODY
+            || strlen(stream_get_contents($request->getContent(true), self::MAX_BODY + 1)) > self::MAX_BODY
+        ) {
             throw new ToolFailure('request_too_large', 413);
         }
         $form = $request->request->all();
@@ -119,7 +137,7 @@ final readonly class CredentialController
         }
         $this->checkOrigin($request, $config->security->origin, $form['csrf'] ?? '');
         $caller = '' === ($form['key'] ?? '') ? $this->sessions->browser($request, $config)
-            : $config->authenticate('Bearer '.$form['key']);
+            : $config->authenticate('Bearer ' . $form['key']);
         if (!$caller) {
             throw new ToolFailure('unauthorized', 401);
         }
@@ -128,14 +146,19 @@ final readonly class CredentialController
     }
 
     /** Native forms under no-referrer can send Origin: null. Require same-origin fetch metadata in that case. */
-    private function checkOrigin(#[\SensitiveParameter] Request $request, string $expected, #[\SensitiveParameter] string $token): void
-    {
+    private function checkOrigin(
+        #[\SensitiveParameter] Request $request,
+        string $expected,
+        #[\SensitiveParameter] string $token,
+    ): void {
         $cookie = $request->cookies->all()[self::COOKIE] ?? null;
         $origin = $request->headers->get('Origin');
         $site = $request->headers->get('Sec-Fetch-Site');
-        if ((null !== $site && 'same-origin' !== $site)
+        if (
+            (null !== $site && 'same-origin' !== $site)
             || ($origin !== $expected && !('null' === $origin && 'same-origin' === $site))
-            || !is_string($cookie) || 64 !== strlen($token) || !hash_equals($cookie, $token)) {
+            || !is_string($cookie) || 64 !== strlen($token) || !hash_equals($cookie, $token)
+        ) {
             throw new ToolFailure('invalid_form_origin', 403);
         }
     }

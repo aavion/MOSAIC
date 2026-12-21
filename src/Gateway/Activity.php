@@ -12,7 +12,11 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Lock\Exception\ExceptionInterface as LockException;
 use Symfony\Component\Lock\LockFactory;
 
-/** A short history per principal. Neither inputs nor upstream responses belong here. */
+/**
+ * A short history per principal. Neither inputs nor upstream responses belong here.
+ *
+ * @phpstan-type Event array{request_id: string, time: string, operation: string, outcome: string, duration_ms: int}
+ */
 final readonly class Activity
 {
     public function __construct(
@@ -23,16 +27,20 @@ final readonly class Activity
     ) {
     }
 
-    /** @return list<array<string, string|int>> */
+    /** @return list<Event> */
     public function recent(Principal $principal): array
     {
-        return $this->cache->getItem('mosaic.activity.'.$principal->key())->get() ?? [];
+        return $this->cache->getItem('mosaic.activity.' . $principal->key())->get() ?? [];
     }
 
-    /** The last observed response belongs to a caller and a specific upstream identity. */
+    /**
+     * The last observed response belongs to a caller and a specific upstream identity.
+     *
+     * @return array{time: string, outcome: string}|null
+     */
     public function lastCall(Principal $caller, string $version): ?array
     {
-        return $this->cache->getItem('mosaic.last.'.$caller->key().'.'.$version)->get();
+        return $this->cache->getItem('mosaic.last.' . $caller->key() . '.' . $version)->get();
     }
 
     /** Persist only sanitized event metadata. Never replay a call to repair a missing log. */
@@ -50,7 +58,7 @@ final readonly class Activity
             'tool' => $attempt?->operation->name,
         ]);
         if ($attempt) {
-            $last = $this->cache->getItem('mosaic.last.'.$principal->key().'.'.$attempt->service->targetKey());
+            $last = $this->cache->getItem('mosaic.last.' . $principal->key() . '.' . $attempt->service->targetKey());
             $this->cache->save($last->set(['time' => $event['time'], 'outcome' => $outcome])->expiresAfter(3600));
         }
 
@@ -61,10 +69,14 @@ final readonly class Activity
         }
     }
 
-    /** History is best effort so a locked file cannot turn a completed mutation into a retry. */
+    /**
+     * History is best effort so a locked file cannot turn a completed mutation into a retry.
+     *
+     * @param Event $event
+     */
     private function append(Principal $principal, array $event): void
     {
-        $key = 'mosaic.activity.'.$principal->key();
+        $key = 'mosaic.activity.' . $principal->key();
         $lock = $this->locks->createLock($key);
         if ($lock->acquire()) {
             try {

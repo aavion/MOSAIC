@@ -21,7 +21,7 @@ packages. The package license now matches the repository's MIT license.
 | League OAuth2 Client 2.10.0, Guzzle 8.8.1 and Guzzle PSR-7 3.7.0, MIT | External authorization and token exchange use League's HTTP stack. Bound requests and disable redirects. Ordinary upstream calls still use Symfony HttpClient. |
 | Firebase PHP-JWT 7.3.1, BSD-3-Clause | Verify RS256 ID tokens against the configured issuer's published keys. |
 | Symfony LDAP 8.2.1, MIT | Production installations include the directory adapter and require PHP's LDAP extension. The component adds about 81 KiB of files. Its dependencies are already part of the production installation. Directory sign-in remains opt-in. |
-| PHPUnit 12.5.50, BSD-3-Clause, and Symfony BrowserKit 8.2.2, MIT | Exercise PHP 8.4-compatible unit tests and HTTP requests. CSS selectors are unnecessary for these tests. |
+| PHPUnit 13.5.4, BSD-3-Clause, and Symfony BrowserKit 8.2.2, MIT | Exercise PHP 8.4-compatible unit tests and HTTP requests. CSS selectors are unnecessary for these tests. |
 | devizzent/cebe-php-openapi 1.1.6, MIT, development only | Independently parses generated OpenAPI 3.0 documents. The original cebe/php-openapi 1.8.0 excludes Symfony YAML 8. The fork brings a second schema validator, kept out of production. |
 
 The locked runtime and development dependencies passed `composer audit --locked`

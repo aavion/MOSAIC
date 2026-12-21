@@ -29,13 +29,16 @@ final readonly class HttpMapping
         $segments = [];
         foreach ($this->pathParameters as $name) {
             $value = $this->scalar($arguments->$name ?? null);
-            if (in_array($value, ['', '.', '..'], true) || 0 !== preg_match('~[/\\\\?#\p{Cc}]|%[0-9a-f]{2}~iu', $value)) {
+            if (
+                in_array($value, ['', '.', '..'], true)
+                || 0 !== preg_match('~[/\\\\?#\p{Cc}]|%[0-9a-f]{2}~iu', $value)
+            ) {
                 throw new ToolFailure('invalid_arguments');
             }
-            $segments['{'.$name.'}'] = rawurlencode($value);
+            $segments['{' . $name . '}'] = rawurlencode($value);
         }
 
-        return strtr($template, $segments).$this->query($arguments);
+        return strtr($template, $segments) . $this->query($arguments);
     }
 
     /** Encode array items individually so only the separator in a packed list stays literal. */
@@ -57,10 +60,10 @@ final readonly class HttpMapping
             $items = array_map($this->scalar(...), $value);
             $parts[] = $this->queryArrays[$name]
                 ? Query::build([$name => $items])
-                : rawurlencode($name).'='.implode(',', array_map(rawurlencode(...), $items));
+                : rawurlencode($name) . '=' . implode(',', array_map(rawurlencode(...), $items));
         }
 
-        return $parts ? '?'.implode('&', $parts) : '';
+        return $parts ? '?' . implode('&', $parts) : '';
     }
 
     /** Preserve numeric precision and serialize booleans as true or false. */

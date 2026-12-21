@@ -7,7 +7,11 @@ namespace App\Workflow;
 use App\Configuration\InvalidConfiguration;
 use App\Gateway\ToolFailure;
 
-/** Substitute whole JSON values. Never interpolate strings or interpret the substituted data again. */
+/**
+ * Substitute whole JSON values. Never interpolate strings or interpret the substituted data again.
+ *
+ * @phpstan-type Context array<string, \stdClass|array{result: mixed}>
+ */
 final class Mapping
 {
     private const MAX_DEPTH = 16;
@@ -32,7 +36,11 @@ final class Mapping
         self::inspect($definition, $definition->output ?? null, $known);
     }
 
-    /** Validate templates once. Runtime results can have arbitrary JSON shapes. */
+    /**
+     * Validate templates once. Runtime results can have arbitrary JSON shapes.
+     *
+     * @param array<string, true> $known IDs of earlier steps.
+     */
     private static function inspect(\stdClass $definition, mixed $value, array $known, int $depth = 0): void
     {
         if ($depth > self::MAX_DEPTH) {
@@ -59,7 +67,11 @@ final class Mapping
         }
     }
 
-    /** Reject paths that cannot occur given the workflow's declared input contract. */
+    /**
+     * Reject paths that cannot occur given the workflow's declared input contract.
+     *
+     * @param list<string> $path
+     */
     private static function checkInput(\stdClass $definition, array $path): void
     {
         $schema = $definition->inputSchema ?? null;
@@ -76,7 +88,11 @@ final class Mapping
         }
     }
 
-    /** A missing value is distinct from an explicitly provided null. */
+    /**
+     * A missing value is distinct from an explicitly provided null.
+     *
+     * @param Context $context
+     */
     public static function matches(\stdClass $condition, array $context): bool
     {
         try {
@@ -86,7 +102,11 @@ final class Mapping
         }
     }
 
-    /** Bound repeated references before materializing the full expanded payload. */
+    /**
+     * Bound repeated references before materializing the full expanded payload.
+     *
+     * @param Context $context
+     */
     public function resolve(mixed $template, array $context, bool $output = false): mixed
     {
         $this->bytes = 0;
@@ -97,7 +117,11 @@ final class Mapping
         return $result;
     }
 
-    /** Copy template containers without modifying configuration or interpreting upstream values. */
+    /**
+     * Copy template containers without modifying configuration or interpreting upstream values.
+     *
+     * @param Context $context
+     */
     private function replace(mixed $value, array $context, int $limit): mixed
     {
         if (is_string($value) && str_starts_with($value, '{')) {
@@ -118,7 +142,11 @@ final class Mapping
         return $value;
     }
 
-    /** Read only JSON object properties, named result slots and zero-based list indexes. */
+    /**
+     * Read only JSON object properties, named result slots and zero-based list indexes.
+     *
+     * @param Context $context
+     */
     private static function lookup(string $reference, array $context): mixed
     {
         $value = $context;
@@ -139,7 +167,11 @@ final class Mapping
     public static function encode(mixed $value, int $limit = self::MAX_OUTPUT_BYTES): string
     {
         try {
-            $bytes = json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES, 64);
+            $bytes = json_encode(
+                $value,
+                JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES,
+                64
+            );
         } catch (\JsonException) {
             throw new ToolFailure('invalid_workflow_value');
         }

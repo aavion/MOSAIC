@@ -22,8 +22,10 @@ final class References
         $seen = [];
         while ($node instanceof \stdClass && property_exists($node, '$ref')) {
             $ref = $node->{'$ref'};
-            if (!is_string($ref) || count((array) $node) > 1 || isset($seen[$ref]) || count($seen) >= 16
-                || !preg_match('~\A#/components/'.$kind.'/([A-Za-z0-9._-]+)\z~', $ref, $match)) {
+            if (
+                !is_string($ref) || count((array) $node) > 1 || isset($seen[$ref]) || count($seen) >= 16
+                || !preg_match('~\A#/components/' . $kind . '/([A-Za-z0-9._-]+)\z~', $ref, $match)
+            ) {
                 throw new ToolFailure('unsupported_reference', 503);
             }
             $seen[$ref] = true;
@@ -37,7 +39,7 @@ final class References
             }
         }
         if (!$node instanceof \stdClass) {
-            throw new ToolFailure('invalid_'.$kind, 503);
+            throw new ToolFailure('invalid_' . $kind, 503);
         }
 
         return $node;

@@ -20,24 +20,29 @@ final class WorkflowTransportTest extends WebTestCase
     private KernelBrowser $client;
     private MockHttpClient $upstream;
     private string $directory;
+    /** @var array{city: string, meta: \stdClass, tags: list<string>} */
     private array $input;
 
     protected function setUp(): void
     {
         $this->input = ['city' => 'Berlin', 'meta' => (object) [], 'tags' => []];
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->directory);
         $this->configure('devs');
         $_SERVER['TEST_DEV_HASH'] = hash('sha256', str_repeat('d', 40));
         $_SERVER['TEST_GUEST_HASH'] = hash('sha256', str_repeat('g', 40));
         $this->client = self::createClient([], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('d', 40),
-            'REMOTE_ADDR' => '192.0.2.'.random_int(1, 254),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('d', 40),
+            'REMOTE_ADDR' => '192.0.2.' . random_int(1, 254),
         ]);
         $this->client->disableReboot();
         $files = new YamlFiles($this->directory, new ArrayAdapter());
         self::getContainer()->set(ConfigLoader::class, new ConfigLoader($files, 'gateway.yaml'));
-        $this->upstream = new MockHttpClient(static function (string $method, string $url, array $options): JsonMockResponse {
+        $this->upstream = new MockHttpClient(static function (
+            string $method,
+            string $url,
+            array $options,
+        ): JsonMockResponse {
             self::assertSame('POST', $method);
             self::assertSame('https://weather.example.org/forecast', $url);
 
@@ -57,7 +62,10 @@ final class WorkflowTransportTest extends WebTestCase
     public function testPublicationAndExecution(): void
     {
         $tools = array_column($this->rpc('tools/list')['result']['tools'], null, 'name');
-        self::assertEqualsCanonicalizing(['status', 'list', 'help', 'call', 'user', 'pub_forecast'], array_keys($tools));
+        self::assertEqualsCanonicalizing(
+            ['status', 'list', 'help', 'call', 'user', 'pub_forecast'],
+            array_keys($tools),
+        );
         self::assertEquals($tools, array_column($this->tool('help')['tools'], null, 'name'));
         $paths = $this->specification()['paths'];
         self::assertArrayHasKey('/api/tools/vt_forecast', $paths);
@@ -104,7 +112,7 @@ final class WorkflowTransportTest extends WebTestCase
         $this->assertInaccessible('pub_forecast', 404, 'unknown_tool');
         self::assertArrayNotHasKey('/api/tools/pub_forecast', $this->specification()['paths']);
         $this->configure('devs');
-        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.str_repeat('g', 40));
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . str_repeat('g', 40));
         $tools = array_column($this->rpc('tools/list')['result']['tools'], null, 'name');
         self::assertEqualsCanonicalizing(['status', 'list', 'help', 'call', 'user'], array_keys($tools));
         self::assertEquals($tools, array_column($this->tool('help')['tools'], null, 'name'));
@@ -118,14 +126,21 @@ final class WorkflowTransportTest extends WebTestCase
     {
         $named = $this->rpc('tools/call', ['name' => $name, 'arguments' => $this->input]);
         self::assertSame(-32602, $named['error']['code']);
-        $proxied = $this->rpc('tools/call', ['name' => 'call', 'arguments' => ['tool' => $name, 'arguments' => $this->input]]);
+        $proxied = $this->rpc('tools/call', [
+            'name' => 'call',
+            'arguments' => ['tool' => $name, 'arguments' => $this->input],
+        ]);
         self::assertTrue($proxied['result']['isError']);
         self::assertSame($code, $proxied['result']['structuredContent']['error']);
-        $this->client->jsonRequest('POST', '/api/tools/'.$name, $this->input);
+        $this->client->jsonRequest('POST', '/api/tools/' . $name, $this->input);
         self::assertResponseStatusCodeSame($status);
     }
 
-    /** Read this caller's HTTP contract. */
+    /**
+     * Read this caller's HTTP contract.
+     *
+     * @return array{paths: array<string, array<string, mixed>>, 'x-held-tools': list<array{name: string, ...}>, ...}
+     */
     private function specification(): array
     {
         $this->client->request('GET', '/openapi.json');
@@ -134,7 +149,12 @@ final class WorkflowTransportTest extends WebTestCase
         return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Send a single JSON-RPC request to the actual SDK transport. */
+    /**
+     * Send a single JSON-RPC request to the actual SDK transport.
+     *
+     * @param array<string, mixed> $params
+     * @return array{result?: array<string, mixed>, error?: array{code: int, ...}, ...}
+     */
     private function rpc(string $method, array $params = []): array
     {
         $this->client->jsonRequest('POST', '/mcp', [
@@ -145,7 +165,12 @@ final class WorkflowTransportTest extends WebTestCase
         return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Return a successful MCP tool result. */
+    /**
+     * Return a successful MCP tool result.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
     private function tool(string $name, array $arguments = []): array
     {
         $reply = $this->rpc('tools/call', ['name' => $name, 'arguments' => (object) $arguments]);
@@ -171,13 +196,37 @@ final class WorkflowTransportTest extends WebTestCase
         ]]]];
         $config = [
             'users' => [
-                ['id' => 'dev', 'username' => 'dev', 'groups' => ['devs'], 'token_hash' => '%env(TEST_DEV_HASH)%'],
-                ['id' => 'guest', 'username' => 'guest', 'groups' => ['guests'], 'token_hash' => '%env(TEST_GUEST_HASH)%'],
+                [
+                    'id' => 'dev',
+                    'username' => 'dev',
+                    'groups' => ['devs'],
+                    'token_hash' => '%env(TEST_DEV_HASH)%',
+                ],
+                [
+                    'id' => 'guest',
+                    'username' => 'guest',
+                    'groups' => ['guests'],
+                    'token_hash' => '%env(TEST_GUEST_HASH)%',
+                ],
             ],
             'connections' => [
-                ['id' => 'weather', 'type' => 'http', 'name' => 'Weather', 'prefix' => 'wt', 'policy' => 'permit',
-                    'server' => 'https://weather.example.org', 'tools' => [$tool + ['method' => 'POST', 'path' => '/forecast']]],
-                ['id' => 'virtual', 'type' => 'virtual', 'name' => 'Workflow', 'prefix' => 'vt', 'permit' => ['devs'], 'tools' => [$workflow]],
+                [
+                    'id' => 'weather',
+                    'type' => 'http',
+                    'name' => 'Weather',
+                    'prefix' => 'wt',
+                    'policy' => 'permit',
+                    'server' => 'https://weather.example.org',
+                    'tools' => [$tool + ['method' => 'POST', 'path' => '/forecast']],
+                ],
+                [
+                    'id' => 'virtual',
+                    'type' => 'virtual',
+                    'name' => 'Workflow',
+                    'prefix' => 'vt',
+                    'permit' => ['devs'],
+                    'tools' => [$workflow],
+                ],
             ],
             'tools' => [
                 $workflow + ['prefix' => 'pub', 'permit' => [$group]],
@@ -185,6 +234,6 @@ final class WorkflowTransportTest extends WebTestCase
                 $workflow + ['prefix' => 'hid', 'policy' => 'hidden'],
             ],
         ];
-        file_put_contents($this->directory.'/gateway.yaml', Yaml::dump($config, 12));
+        file_put_contents($this->directory . '/gateway.yaml', Yaml::dump($config, 12));
     }
 }

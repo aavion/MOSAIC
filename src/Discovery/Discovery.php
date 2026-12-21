@@ -15,7 +15,12 @@ use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Lock\LockFactory;
 
-/** Cache complete upstream listings, never a caller's permission decisions. */
+/**
+ * Cache complete upstream listings, never a caller's permission decisions.
+ *
+ * @phpstan-import-type Listing from RemoteTools
+ * @phpstan-import-type Snapshot from CatalogSlot
+ */
 final readonly class Discovery
 {
     private const GRACE_SECONDS = 300;
@@ -30,12 +35,21 @@ final readonly class Discovery
     }
 
     /** @return array<string, Operation> Reapply the current selector rules on every read. */
-    public function operations(Connection $service, Principal $caller, bool $refresh = false, bool $dryRun = false, ?Deadline $deadline = null): array
-    {
+    public function operations(
+        Connection $service,
+        Principal $caller,
+        bool $refresh = false,
+        bool $dryRun = false,
+        ?Deadline $deadline = null,
+    ): array {
         return $this->select($service, $this->snapshot($service, $caller, $refresh, $dryRun, $deadline));
     }
 
-    /** Return diagnostics only for operations visible under the current rules. */
+    /**
+     * Return diagnostics only for operations visible under the current rules.
+     *
+     * @return array{tools: array<string, Operation>, unsupported: list<array{name: string, reason: string}>}
+     */
     public function inspect(Connection $service, Principal $caller, Decision $default, bool $dryRun): array
     {
         $tools = $this->snapshot($service, $caller, true, $dryRun);
@@ -76,7 +90,7 @@ final readonly class Discovery
         return $report;
     }
 
-    /** Read the previous listing without initiating a refresh. */
+    /** @return array<string, Operation> Read the previous listing without initiating a refresh. */
     public function previous(Connection $service, Principal $caller): array
     {
         $slot = new CatalogSlot($service, $caller);
@@ -85,17 +99,26 @@ final readonly class Discovery
         return $this->select($service, $snapshot['tools'] ?? []);
     }
 
-    /** @return array<string, Operation> */
+    /**
+     * @param Listing $tools
+     * @return array<string, Operation>
+     */
     private function select(Connection $service, array $tools): array
     {
         $selected = [];
         foreach ($tools as $tool) {
             $rule = $service->discovery->select($tool['name']);
             if (null !== $rule && !isset($tool['error'])) {
-                $name = $service->prefix.'_'.$tool['name'];
+                $name = $service->prefix . '_' . $tool['name'];
                 $selected[$name] = new Operation(
-                    $name, $tool['description'], $tool['inputSchema'], $rule, $tool['name'],
-                    $tool['method'] ?? null, $tool['path'] ?? null, $tool['mapping'] ?? null,
+                    $name,
+                    $tool['description'],
+                    $tool['inputSchema'],
+                    $rule,
+                    $tool['name'],
+                    $tool['method'] ?? null,
+                    $tool['path'] ?? null,
+                    $tool['mapping'] ?? null,
                 );
             }
         }
@@ -103,9 +126,18 @@ final readonly class Discovery
         return $selected;
     }
 
-    /** Use a bounded stale snapshot only for automatic reads under the same identity. */
-    private function snapshot(Connection $service, Principal $caller, bool $refresh, bool $dryRun, ?Deadline $deadline = null): array
-    {
+    /**
+     * Use a bounded stale snapshot only for automatic reads under the same identity.
+     *
+     * @return Listing
+     */
+    private function snapshot(
+        Connection $service,
+        Principal $caller,
+        bool $refresh,
+        bool $dryRun,
+        ?Deadline $deadline = null,
+    ): array {
         $slot = new CatalogSlot($service, $caller);
         $previous = $slot->read($this->cache->getItem($slot->key)->get());
         if (!$refresh && $this->fresh($slot, $previous)) {
@@ -134,16 +166,29 @@ final readonly class Discovery
         }
     }
 
-    /** Recheck age after a failed transfer so the wait cannot extend the grace period. */
+    /**
+     * Recheck age after a failed transfer so the wait cannot extend the grace period.
+     *
+     * @param Snapshot|null $snapshot
+     */
     private function fresh(CatalogSlot $slot, ?array $snapshot, int $grace = 0): bool
     {
         return null !== $snapshot && (0 === $slot->interval
             || $this->clock->now()->getTimestamp() < $snapshot['time'] + $slot->interval + $grace);
     }
 
-    /** Recheck the active version under the lock before replacing or invalidating it. */
-    private function publish(CatalogSlot $slot, Connection $service, bool $refresh, bool $dryRun, ?Deadline $deadline): array
-    {
+    /**
+     * Recheck the active version under the lock before replacing or invalidating it.
+     *
+     * @return Listing
+     */
+    private function publish(
+        CatalogSlot $slot,
+        Connection $service,
+        bool $refresh,
+        bool $dryRun,
+        ?Deadline $deadline,
+    ): array {
         $item = $this->cache->getItem($slot->key);
         $current = $slot->read($item->get());
         if (!$refresh && $this->fresh($slot, $current)) {

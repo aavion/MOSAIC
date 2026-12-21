@@ -6,14 +6,21 @@ namespace App\Catalog;
 
 use App\Access\Decision;
 
-/** One operation and its caller-specific decision for this request. */
+/**
+ * One operation and its caller-specific decision for this request.
+ *
+ * @phpstan-type ToolDescription array{
+ *     service: string, name: string, description: string, access: value-of<Decision>, reason?: string,
+ *     required?: list<string>, parameters?: list<array-key>, inputSchema?: array<string, mixed>
+ * }
+ */
 final readonly class Entry
 {
     public function __construct(public Connection $service, public Operation $operation, public Decision $access)
     {
     }
 
-    /** Project only public metadata and leave the execution target private. */
+    /** @return ToolDescription Expose public metadata without the execution target. */
     public function describe(string $detail = 'full'): array
     {
         $tool = $this->operation;

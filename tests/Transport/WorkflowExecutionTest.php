@@ -26,14 +26,14 @@ final class WorkflowExecutionTest extends WebTestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->root = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $files = new Filesystem();
-        $files->copy(__DIR__.'/../../docs/examples/workflows.yaml', $this->root.'/gateway.yaml');
-        $files->copy(__DIR__.'/../../docs/examples/issues.yaml', $this->root.'/mosaic/issues.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/workflows.yaml', $this->root . '/gateway.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/issues.yaml', $this->root . '/mosaic/issues.yaml');
         $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         $this->client = self::createClient([], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40),
-            'REMOTE_ADDR' => '192.0.2.'.random_int(1, 254),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('a', 40),
+            'REMOTE_ADDR' => '192.0.2.' . random_int(1, 254),
         ]);
         $this->client->disableReboot();
         $loader = new ConfigLoader(new YamlFiles($this->root, new ArrayAdapter()), 'gateway.yaml');
@@ -158,11 +158,20 @@ final class WorkflowExecutionTest extends WebTestCase
     /** Simulate a deployment during normal request handling. */
     private function edit(string $from, string $to): void
     {
-        $file = $this->root.'/gateway.yaml';
+        $file = $this->root . '/gateway.yaml';
         file_put_contents($file, str_replace($from, $to, file_get_contents($file)));
     }
 
-    /** Read the direct HTTP result and check that private data stayed out. */
+    /**
+     * Read the direct HTTP result and check that private data stayed out.
+     *
+     * @param array{archive?: bool} $options
+     * @return array{
+     *     completed: list<string>, skipped: list<string>, result?: array{project: string, open: int},
+     *     error?: string, cause?: string, failed_step?: string, retryable?: bool,
+     *     nested?: array{cause: string, failed_step: string, completed: list<string>, ...}
+     * }
+     */
     private function report(array $options, int $status): array
     {
         $this->client->jsonRequest('POST', '/api/tools/pub_report', ['name' => 'Project'] + $options);
@@ -174,14 +183,23 @@ final class WorkflowExecutionTest extends WebTestCase
         return json_decode($body, true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Check mapped requests and count each mutation attempt, including failures. */
+    /**
+     * Check mapped requests and count each mutation attempt, including failures.
+     *
+     * @param array{headers: list<string>, body?: string, ...} $options
+     */
     private function respond(string $method, string $url, array $options): JsonMockResponse
     {
         self::assertStringNotContainsString('Authorization:', implode(' ', $options['headers']));
         if ('GET' === $method) {
             return match ($url) {
-                'https://directory.example.org/projects?name=Project' => new JsonMockResponse(['key' => 'mosaic', 'note' => 'confidential']),
-                'https://tracker.example.org/v1/projects/mosaic/issues?state=open' => new JsonMockResponse(['total' => $this->count]),
+                'https://directory.example.org/projects?name=Project' => new JsonMockResponse([
+                    'key' => 'mosaic',
+                    'note' => 'confidential',
+                ]),
+                'https://tracker.example.org/v1/projects/mosaic/issues?state=open' => new JsonMockResponse([
+                    'total' => $this->count,
+                ]),
                 default => self::fail('Unexpected workflow read.'),
             };
         }

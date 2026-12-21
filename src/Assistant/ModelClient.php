@@ -34,7 +34,7 @@ final readonly class ModelClient
         }
         $headers = ['Accept' => 'application/json', 'Content-Type' => 'application/json'];
         if (null !== $settings->apiKey) {
-            $headers['Authorization'] = 'Bearer '.$settings->apiKey;
+            $headers['Authorization'] = 'Bearer ' . $settings->apiKey;
         }
         $seconds = $deadline->remaining();
         try {
@@ -73,8 +73,10 @@ final readonly class ModelClient
     }
 
     /** Accept one completed response. Only the configured response function may replace plain text. */
-    private function content(#[\SensitiveParameter] string $json, #[\SensitiveParameter] AssistantSettings $settings): string
-    {
+    private function content(
+        #[\SensitiveParameter] string $json,
+        #[\SensitiveParameter] AssistantSettings $settings,
+    ): string {
         $reply = json_decode($json, depth: 32, flags: JSON_THROW_ON_ERROR);
         $choices = $reply->choices ?? null;
         if (!is_array($choices) || 1 !== count($choices)) {
@@ -83,13 +85,18 @@ final readonly class ModelClient
         $choice = $choices[0];
         $message = $choice->message ?? null;
         foreach ([$reply, $choice, $message] as $part) {
-            if (!$part instanceof \stdClass || isset($part->error) || isset($part->refusal)
-                || isset($part->delta) || isset($part->function_call) || ($part !== $message && [] !== ($part->tool_calls ?? []))) {
+            if (
+                !$part instanceof \stdClass || isset($part->error) || isset($part->refusal)
+                || isset($part->delta) || isset($part->function_call)
+                || ($part !== $message && [] !== ($part->tool_calls ?? []))
+            ) {
                 throw new ToolFailure('invalid_assistant_response', 502);
             }
         }
-        if ((property_exists($choice, 'index') && 0 !== $choice->index)
-            || 'assistant' !== ($message->role ?? null)) {
+        if (
+            (property_exists($choice, 'index') && 0 !== $choice->index)
+            || 'assistant' !== ($message->role ?? null)
+        ) {
             throw new ToolFailure('invalid_assistant_response', 502);
         }
         if (null !== ($key = $settings->apiKey)) {
@@ -102,8 +109,10 @@ final readonly class ModelClient
         if ($settings->inlineTool && 'tool_calls' === ($choice->finish_reason ?? null)) {
             return InlineAdvice::arguments($message);
         }
-        if ('stop' !== ($choice->finish_reason ?? null) || [] !== ($message->tool_calls ?? [])
-            || !is_string($message->content ?? null) || !preg_match('/[^\s\p{C}]/u', $message->content)) {
+        if (
+            'stop' !== ($choice->finish_reason ?? null) || [] !== ($message->tool_calls ?? [])
+            || !is_string($message->content ?? null) || !preg_match('/[^\s\p{C}]/u', $message->content)
+        ) {
             throw new ToolFailure('invalid_assistant_response', 502);
         }
 

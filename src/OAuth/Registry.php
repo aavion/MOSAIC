@@ -17,7 +17,11 @@ final readonly class Registry implements ClientRepositoryInterface, ScopeReposit
     {
     }
 
-    /** Require the same resource on authorization, code exchange and refresh. */
+    /**
+     * Require the same resource on authorization, code exchange and refresh.
+     *
+     * @param array<string, mixed> $params
+     */
     public static function forRequest(Vault $vault, #[\SensitiveParameter] array $params, string $resource): self
     {
         foreach ($params as $value) {

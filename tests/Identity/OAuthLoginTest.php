@@ -18,7 +18,14 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Exercise the real authorization-code client against local provider responses. */
+/**
+ * Exercise the real authorization-code client against local provider responses.
+ *
+ * @phpstan-type Transaction array{
+ *     request: \Psr\Http\Message\RequestInterface, response: ?\Psr\Http\Message\ResponseInterface,
+ *     error: ?\Throwable, options: array<string, mixed>
+ * }
+ */
 final class OAuthLoginTest extends TestCase
 {
     private const CALLBACK = 'https://gateway.example.org/return';
@@ -30,11 +37,18 @@ final class OAuthLoginTest extends TestCase
         'client_id' => 'gateway', 'client_secret' => 'synthetic-only',
         'subject' => 'id', 'username' => 'name', 'groups' => 'roles', 'credentials' => ['weather_key'],
     ];
-    private const USER = ['id' => 42, 'name' => 'user', 'roles' => ['editor'], 'weather_key' => 'value', 'private' => 'omit'];
+    private const USER = [
+        'id' => 42,
+        'name' => 'user',
+        'roles' => ['editor'],
+        'weather_key' => 'value',
+        'private' => 'omit',
+    ];
     private const TOKEN = ['access_token' => 'fixture-token', 'token_type' => 'bearer', 'expires_in' => 300];
 
     private MockHandler $responses;
     private Providers $providers;
+    /** @var list<Transaction> */
     private array $history = [];
 
     protected function setUp(): void
@@ -48,7 +62,11 @@ final class OAuthLoginTest extends TestCase
     /** The verifier stays on the server until the back-channel token exchange. */
     public function testOAuthAndFreshProfile(): void
     {
-        $this->responses->append(self::json(self::TOKEN), self::json(self::USER), self::json(['id' => 42, 'name' => 'new']));
+        $this->responses->append(
+            self::json(self::TOKEN),
+            self::json(self::USER),
+            self::json(['id' => 42, 'name' => 'new']),
+        );
         $begin = $this->providers->begin(self::CONFIG, self::CALLBACK, 'state-from-session');
         parse_str(parse_url($begin['url'], PHP_URL_QUERY), $query);
         self::assertSame('state-from-session', $query['state']);
@@ -106,7 +124,7 @@ final class OAuthLoginTest extends TestCase
     public function testRenewalIsBoundToOriginalIdentity(): void
     {
         $this->responses->append(self::json(self::USER));
-        $issuer = 'oauth:'.self::CONFIG['issuer'];
+        $issuer = 'oauth:' . self::CONFIG['issuer'];
         foreach ([['local', time() + 60], [$issuer, time() - 1], [$issuer, time() + 60]] as [$provider, $end]) {
             $user = new Principal('another', '', [], $provider, [], 'fixture-token', $end);
             try {
@@ -132,7 +150,11 @@ final class OAuthLoginTest extends TestCase
         }
     }
 
-    /** Generate a synthetic provider response. */
+    /**
+     * Generate a synthetic provider response.
+     *
+     * @param array<string, string|int|list<bool|string>> $data
+     */
     private static function json(array $data): Response
     {
         return new Response(200, ['Content-Type' => 'application/json'], json_encode($data, JSON_THROW_ON_ERROR));

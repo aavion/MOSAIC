@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace App\Discovery;
 
+use App\Catalog\HttpMapping;
 use App\Credentials\CredentialPlan;
 use App\Gateway\ToolFailure;
 use Mcp\Schema\Tool;
 
-/** Collect validated listings. Only stable names and safe codes survive an unsupported contract. */
+/**
+ * Collect validated listings. Only stable names and safe codes survive an unsupported contract.
+ *
+ * @phpstan-type Definition array{
+ *     description: string, inputSchema: array<string, mixed>,
+ *     method?: string, path?: string, mapping?: HttpMapping, ...
+ * }
+ * @phpstan-type Listing array<array-key, (array{name: string, ...}&Definition)|array{name: string, error: string}>
+ */
 final class RemoteTools
 {
+    /** @var Listing */
     private array $tools = [];
     private int $bytes = 0;
 
@@ -18,7 +28,11 @@ final class RemoteTools
     {
     }
 
-    /** Keep MCP execution metadata separate from the gateway's HTTP mappings. */
+    /**
+     * Keep MCP execution metadata separate from the gateway's HTTP mappings.
+     *
+     * @param list<string>|string|null $secrets
+     */
     public function add(Tool $tool, #[\SensitiveParameter] array|string|null $secrets): void
     {
         $this->record($tool->name, [
@@ -27,7 +41,12 @@ final class RemoteTools
         ], $secrets);
     }
 
-    /** Reject ambiguous names, credential echoes and oversized snapshots as a whole. */
+    /**
+     * Reject ambiguous names, credential echoes and oversized snapshots as a whole.
+     *
+     * @param Definition|array{error: string} $definition
+     * @param list<string>|string|null $secrets
+     */
     public function record(string $name, array $definition, #[\SensitiveParameter] array|string|null $secrets): void
     {
         $data = ['name' => $name] + $definition;
@@ -36,8 +55,10 @@ final class RemoteTools
         if ($this->bytes > 8_388_608 || count($this->tools) >= 10000) {
             throw new ToolFailure('discovery_limit', 503);
         }
-        if (isset($this->tools[$name]) || !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $name)
-            || CredentialPlan::echoed($json, (array) $secrets)) {
+        if (
+            isset($this->tools[$name]) || !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $name)
+            || CredentialPlan::echoed($json, (array) $secrets)
+        ) {
             throw new ToolFailure('invalid_upstream_catalog', 503);
         }
         if (!isset($data['error'])) {
@@ -50,7 +71,7 @@ final class RemoteTools
         $this->tools[$name] = $data;
     }
 
-    /** Stable output keeps exports independent of upstream page order. */
+    /** @return Listing Stable order keeps exports independent of upstream pagination. */
     public function sorted(): array
     {
         ksort($this->tools, SORT_STRING);

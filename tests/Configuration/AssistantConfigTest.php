@@ -15,11 +15,17 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Yaml\Yaml;
 
-/** Validate disclosure settings and reload boundaries without contacting a model. */
+/**
+ * Validate disclosure settings and reload boundaries without contacting a model.
+ *
+ * @phpstan-type Options array<string, scalar|array<array-key, string>|null>
+ */
 final class AssistantConfigTest extends TestCase
 {
     private const ENABLED = [
-        'enabled' => true, 'endpoint' => 'https://model.example.org:8443/v1/chat/completions', 'model' => 'local/guide:latest',
+        'enabled' => true,
+        'endpoint' => 'https://model.example.org:8443/v1/chat/completions',
+        'model' => 'local/guide:latest',
     ];
     private const KEY = '%env(MOSAIC_TEST_ASSISTANT_KEY)%';
     private string $path;
@@ -28,10 +34,10 @@ final class AssistantConfigTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
-        (new Filesystem())->mkdir($this->path.'/config/context');
+        $this->path = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
+        (new Filesystem())->mkdir($this->path . '/config/context');
         $this->cache = new ArrayAdapter();
-        $this->loader = new ConfigLoader(new YamlFiles($this->path.'/config', $this->cache), 'gateway.yaml');
+        $this->loader = new ConfigLoader(new YamlFiles($this->path . '/config', $this->cache), 'gateway.yaml');
     }
 
     protected function tearDown(): void
@@ -43,7 +49,7 @@ final class AssistantConfigTest extends TestCase
     /** Absent or disabled settings must not require either external input to exist. */
     public function testExplicitOptIn(): void
     {
-        file_put_contents($this->path.'/config/gateway.yaml', "settings: {}\n");
+        file_put_contents($this->path . '/config/gateway.yaml', "settings: {}\n");
         self::assertNull($this->loader->load()->assistant);
         $optional = ['api_key' => self::KEY, 'context_file' => 'missing.txt'];
         self::assertNull($this->load($optional));
@@ -86,7 +92,7 @@ final class AssistantConfigTest extends TestCase
     /** Keep resolved secrets and notes out of the cached YAML, and preserve each previous snapshot. */
     public function testReloadWithUnchangedYaml(): void
     {
-        $file = $this->path.'/config/context/help.md';
+        $file = $this->path . '/config/context/help.md';
         file_put_contents($file, "# Hinweise für Lager A\n");
         $_SERVER['MOSAIC_TEST_ASSISTANT_KEY'] = 'fixture-token-1';
         $first = $this->load(self::ENABLED + [
@@ -116,11 +122,11 @@ final class AssistantConfigTest extends TestCase
     /** The context limit counts encoded bytes and applies again on every read. */
     public function testContextByteLimit(): void
     {
-        $file = $this->path.'/config/help.txt';
+        $file = $this->path . '/config/help.txt';
         $limit = str_repeat('ü', 16_384);
         file_put_contents($file, $limit);
         self::assertSame($limit, $this->load(self::ENABLED + ['context_file' => 'help.txt'])->context);
-        file_put_contents($file, $limit.'!');
+        file_put_contents($file, $limit . '!');
         $this->expectException(InvalidConfiguration::class);
         $this->loader->load();
     }
@@ -134,16 +140,20 @@ final class AssistantConfigTest extends TestCase
     #[TestWith(['missing.txt'])]
     public function testContextConfinement(string $file): void
     {
-        file_put_contents($this->path.'/outside.md', 'Outside the configuration directory.');
-        symlink($this->path.'/outside.md', $this->path.'/config/escape.md');
-        symlink($this->path.'/config/gateway.yaml', $this->path.'/config/disguised.txt');
-        file_put_contents($this->path.'/config/binary.md', "\xC3\x28");
+        file_put_contents($this->path . '/outside.md', 'Outside the configuration directory.');
+        symlink($this->path . '/outside.md', $this->path . '/config/escape.md');
+        symlink($this->path . '/config/gateway.yaml', $this->path . '/config/disguised.txt');
+        file_put_contents($this->path . '/config/binary.md', "\xC3\x28");
 
         $this->expectException(InvalidConfiguration::class);
         $this->load(self::ENABLED + ['context_file' => $file]);
     }
 
-    /** Invalid endpoint or disclosure settings cannot become a request snapshot. */
+    /**
+     * Invalid endpoint or disclosure settings cannot become a request snapshot.
+     *
+     * @param Options $settings
+     */
     #[DataProvider('invalidSettings')]
     public function testInvalidSettings(array $settings): void
     {
@@ -151,7 +161,7 @@ final class AssistantConfigTest extends TestCase
         $this->load($settings);
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{Options}> */
     public static function invalidSettings(): iterable
     {
         yield 'endpoint required' => [['enabled' => true, 'model' => 'guide']];
@@ -161,22 +171,29 @@ final class AssistantConfigTest extends TestCase
         yield 'non-boolean inline tool' => [self::ENABLED + ['inline_tool' => 'false']];
         yield 'unknown effort' => [self::ENABLED + ['reasoning_effort' => 'automatic']];
         yield 'null effort' => [self::ENABLED + ['reasoning_effort' => null]];
-        foreach (['http://host', '/path', 'https://name:password@host', 'https://host?key=value', 'https://host#fragment',
-            'https://host/path\\name', 'https://host:65536/', 'https://host:0/'] as $url) {
+        foreach (
+            [
+                'http://host', '/path', 'https://name:password@host', 'https://host?key=value', 'https://host#fragment',
+                'https://host/path\\name', 'https://host:65536/', 'https://host:0/'
+            ] as $url
+        ) {
             yield $url => [['endpoint' => $url] + self::ENABLED];
         }
-        foreach ([
-            ['model' => '   '], ['model' => str_repeat('x', 257)], ['model' => "line\nbreak"],
-            ['api_key' => 'plaintext'], ['api_key' => self::KEY], ['api_key' => '%env(HTTP_ASSISTANT_KEY)%'],
-            ['group_map' => ['staff']], ['group_map' => ['staff' => ' ']], ['group_map' => [str_repeat('g', 513) => 'x']],
-            ['group_map' => array_fill_keys(range(1, 129), 'label')],
-            ['denied_summaries' => ['plain' => 'No prefix']], ['denied_summaries' => ['a_*' => 'Glob']],
-            ['denied_summaries' => ['a_name' => str_repeat('x', 513)]],
-            ['denied_summaries' => array_fill_keys(array_map(static fn ($n) => 'a_'.$n, range(1, 513)), 'text')],
-            ['max_prompt_bytes' => 4095], ['max_prompt_bytes' => 4_194_305], ['max_candidates' => 'auto'],
-            ['max_candidates' => null], ['max_candidates' => 0], ['max_candidates' => 101],
-        ] as $index => $input) {
-            yield array_key_first($input).' '.$index => [$input + self::ENABLED];
+        foreach (
+            [
+                ['model' => '   '], ['model' => str_repeat('x', 257)], ['model' => "line\nbreak"],
+                ['api_key' => 'plaintext'], ['api_key' => self::KEY], ['api_key' => '%env(HTTP_ASSISTANT_KEY)%'],
+                ['group_map' => ['staff']], ['group_map' => ['staff' => ' ']],
+                ['group_map' => [str_repeat('g', 513) => 'x']],
+                ['group_map' => array_fill_keys(range(1, 129), 'label')],
+                ['denied_summaries' => ['plain' => 'No prefix']], ['denied_summaries' => ['a_*' => 'Glob']],
+                ['denied_summaries' => ['a_name' => str_repeat('x', 513)]],
+                ['denied_summaries' => array_fill_keys(array_map(static fn ($n) => 'a_' . $n, range(1, 513)), 'text')],
+                ['max_prompt_bytes' => 4095], ['max_prompt_bytes' => 4_194_305], ['max_candidates' => 'auto'],
+                ['max_candidates' => null], ['max_candidates' => 0], ['max_candidates' => 101],
+            ] as $index => $input
+        ) {
+            yield array_key_first($input) . ' ' . $index => [$input + self::ENABLED];
         }
     }
 
@@ -189,10 +206,17 @@ final class AssistantConfigTest extends TestCase
         $this->load(self::ENABLED + ['api_key' => self::KEY]);
     }
 
-    /** Render a deployment fixture and resolve a new snapshot through the standard loader. */
+    /**
+     * Render a deployment fixture and resolve a new snapshot through the standard loader.
+     *
+     * @param Options $settings
+     */
     private function load(array $settings): ?AssistantSettings
     {
-        file_put_contents($this->path.'/config/gateway.yaml', Yaml::dump(['settings' => ['assistant' => $settings]], 8));
+        file_put_contents(
+            $this->path . '/config/gateway.yaml',
+            Yaml::dump(['settings' => ['assistant' => $settings]], 8)
+        );
 
         return $this->loader->load()->assistant;
     }

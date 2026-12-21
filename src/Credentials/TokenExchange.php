@@ -12,14 +12,22 @@ use League\OAuth2\Client\Provider\Exception\IdentityProviderException;
 use League\OAuth2\Client\Provider\GenericProvider;
 use Psr\Http\Message\ResponseInterface;
 
-/** Exchange only the IdP access token at the operator-pinned authorization server. */
+/**
+ * Exchange only the IdP access token at the operator-pinned authorization server.
+ *
+ * @phpstan-import-type Exchange from \App\Configuration\SecuritySettings
+ */
 final readonly class TokenExchange
 {
     public function __construct(private ProviderHttp $http)
     {
     }
 
-    /** Only an unsupported grant permits another provider. A refusal terminates resolution. */
+    /**
+     * Only an unsupported grant permits another provider. A refusal terminates resolution.
+     *
+     * @param Exchange $config
+     */
     public function request(
         #[\SensitiveParameter] array $config,
         #[\SensitiveParameter] string $subject,
@@ -33,8 +41,10 @@ final readonly class TokenExchange
         // Allow exactly the OAuth error status in addition to a successful token response.
         $options['on_headers'] = static function (ResponseInterface $response) use (&$status): void {
             $status = $response->getStatusCode();
-            if (!in_array($status, [200, 400], true) || $response->getBody()->getSize() > 65536
-                || (int) $response->getHeaderLine('Content-Length') > 65536) {
+            if (
+                !in_array($status, [200, 400], true) || $response->getBody()->getSize() > 65536
+                || (int) $response->getHeaderLine('Content-Length') > 65536
+            ) {
                 throw new ToolFailure('exchange_failed');
             }
         };
@@ -45,9 +55,12 @@ final readonly class TokenExchange
                 'subject_token_type' => ExchangeGrant::ACCESS, 'requested_token_type' => ExchangeGrant::ACCESS,
             ]);
             $fields = $result->getValues();
-            if (200 === $status && ExchangeGrant::ACCESS === ($fields['issued_token_type'] ?? null)
-                && 'bearer' === strtolower($fields['token_type'] ?? '') && ($result->getExpires() ?? PHP_INT_MAX) > time()
-                && !hash_equals($subject, $result->getToken())) {
+            if (
+                200 === $status && ExchangeGrant::ACCESS === ($fields['issued_token_type'] ?? null)
+                && 'bearer' === strtolower($fields['token_type'] ?? '')
+                && ($result->getExpires() ?? PHP_INT_MAX) > time()
+                && !hash_equals($subject, $result->getToken())
+            ) {
                 return $result->getToken();
             }
         } catch (IdentityProviderException $error) {
@@ -61,7 +74,11 @@ final readonly class TokenExchange
         throw new ToolFailure('exchange_failed', 502);
     }
 
-    /** This client only uses the token endpoint. No browser redirects or identity lookups. */
+    /**
+     * This client only uses the token endpoint. No browser redirects or identity lookups.
+     *
+     * @param Exchange $config
+     */
     private function provider(#[\SensitiveParameter] array $config, Client $http): GenericProvider
     {
         return new GenericProvider([

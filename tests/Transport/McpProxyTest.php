@@ -23,10 +23,10 @@ final class McpProxyTest extends WebTestCase
     /** A cold workflow may read an MCP text result without exposing SDK objects or additional tools. */
     public function testWorkflowWithMcp(): void
     {
-        $root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $root = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $files = new Filesystem();
-        $files->copy(__DIR__.'/../Fixtures/mcp.yaml', $root.'/gateway.yaml');
-        file_put_contents($root.'/gateway.yaml', <<<'YAML'
+        $files->copy(__DIR__ . '/../Fixtures/mcp.yaml', $root . '/gateway.yaml');
+        file_put_contents($root . '/gateway.yaml', <<<'YAML'
 
             tools:
               - prefix: pub
@@ -37,11 +37,16 @@ final class McpProxyTest extends WebTestCase
             YAML, FILE_APPEND);
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         try {
-            $client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40)]);
+            $client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('a', 40)]);
             $loader = new ConfigLoader(new YamlFiles($root, new ArrayAdapter()), 'gateway.yaml');
             self::getContainer()->set(ConfigLoader::class, $loader);
             self::getContainer()->set('mosaic.upstream_client', (new Upstreams(new MockClock()))->client());
-            $client->request('POST', '/api/tools/pub_issues', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+            $client->request(
+                'POST',
+                '/api/tools/pub_issues',
+                server: ['CONTENT_TYPE' => 'application/json'],
+                content: '{}',
+            );
             self::assertResponseIsSuccessful();
             $data = json_decode($client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
             self::assertSame(['result' => 'Done', 'completed' => ['fetch'], 'skipped' => []], $data);
@@ -54,15 +59,21 @@ final class McpProxyTest extends WebTestCase
     /** A cold search fetches the catalog once. The result is reused by both transports. */
     public function testLargeCatalog(): void
     {
-        $client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40)]);
+        $client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('a', 40)]);
         $client->disableReboot();
         $clock = new MockClock();
         $fixtures = new Upstreams($clock);
         $fixtures->largeCatalog = true;
         $http = $fixtures->client();
         $upstream = new McpUpstream($http);
-        $files = new YamlFiles(__DIR__.'/../Fixtures', new ArrayAdapter());
-        $discovery = new Discovery($upstream, new OpenApiUpstream($http), new ArrayAdapter(), new LockFactory(new InMemoryStore()), $clock);
+        $files = new YamlFiles(__DIR__ . '/../Fixtures', new ArrayAdapter());
+        $discovery = new Discovery(
+            $upstream,
+            new OpenApiUpstream($http),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $clock,
+        );
         self::getContainer()->set(ConfigLoader::class, new ConfigLoader($files, 'mcp.yaml'));
         self::getContainer()->set(Discovery::class, $discovery);
         self::getContainer()->set(McpUpstream::class, $upstream);
@@ -84,7 +95,12 @@ final class McpProxyTest extends WebTestCase
             $result = json_decode($client->getResponse()->getContent(), true)['result']['structuredContent'];
             self::assertSame('gh_item_1001', $result['items'][0]['name']);
             self::assertSame($count, $fixtures->requests);
-            $client->request('POST', '/api/tools/gh_item_1001', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+            $client->request(
+                'POST',
+                '/api/tools/gh_item_1001',
+                server: ['CONTENT_TYPE' => 'application/json'],
+                content: '{}',
+            );
             self::assertResponseIsSuccessful();
             self::assertSame('Done', json_decode($client->getResponse()->getContent(), true)['result'][0]['text']);
         } finally {

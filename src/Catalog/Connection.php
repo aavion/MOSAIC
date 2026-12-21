@@ -38,8 +38,19 @@ final readonly class Connection
     {
         $this->auth->headers($credential);
 
-        return new self($this->id, $this->name, $this->prefix, $this->server, $this->policy, $this->tools,
-            $credential, $this->discovery, $this->openApi, $this->published, $this->auth);
+        return new self(
+            $this->id,
+            $this->name,
+            $this->prefix,
+            $this->server,
+            $this->policy,
+            $this->tools,
+            $credential,
+            $this->discovery,
+            $this->openApi,
+            $this->published,
+            $this->auth
+        );
     }
 
     /** @return array<string,string> Only the selected service credential may leave the gateway. */
@@ -49,7 +60,7 @@ final readonly class Connection
             return [];
         }
 
-        return $this->auth?->headers($this->credential) ?? ['Authorization' => 'Bearer '.$this->credential];
+        return $this->auth?->headers($this->credential) ?? ['Authorization' => 'Bearer ' . $this->credential];
     }
 
     /** @return list<string> Guard against cleartext and Basic-encoded credential echoes. */
@@ -71,9 +82,11 @@ final readonly class Connection
     public function rejection(int $status, string $reason, int $fallbackStatus = 502): ToolFailure
     {
         if (401 === $status && $this->auth?->personal()) {
-            $message = 'Use the user tool with action credential_start for this service. Enter credentials only on the HTTPS form.';
+            $message = 'Use the user tool with action credential_start for this service.'
+                . ' Enter credentials only on the HTTPS form.';
             if ('personal' !== $this->auth->providers[0]->type) {
-                $message .= ' Earlier credential sources still take priority. Contact the operator if the rejection persists.';
+                $message .= ' Earlier credential sources still take priority.'
+                    . ' Contact the operator if the rejection persists.';
             }
 
             return new ToolFailure('credentials_rejected', 403, [
@@ -90,7 +103,11 @@ final readonly class Connection
         return hash('sha256', serialize([$this->targetKey(), $this->credential, $this->openApi?->location]));
     }
 
-    /** Reject clear-text credential echoes after decoding JSON escapes. */
+    /**
+     * Reject clear-text credential echoes after decoding JSON escapes.
+     *
+     * @return array{result: mixed}
+     */
     public function response(mixed $result): array
     {
         if ($secrets = $this->secrets()) {

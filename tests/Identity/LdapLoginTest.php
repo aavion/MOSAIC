@@ -21,7 +21,11 @@ use Symfony\Component\Ldap\Exception\InvalidCredentialsException;
 use Symfony\Component\Ldap\Ldap;
 use Symfony\Component\Ldap\LdapInterface;
 
-/** Exercise directory login and renewal with the real LDAP escaping rules and a mock transport. */
+/**
+ * Exercise directory login and renewal with the real LDAP escaping rules and a mock transport.
+ *
+ * @phpstan-import-type ConnectionOptions from LdapLogin
+ */
 final class LdapLoginTest extends TestCase
 {
     private const CONFIG = [
@@ -37,6 +41,7 @@ final class LdapLoginTest extends TestCase
 
     private LdapInterface&MockObject $ldap;
     private Providers $providers;
+    /** @var list<ConnectionOptions> */
     private array $options = [];
 
     protected function setUp(): void
@@ -87,7 +92,11 @@ final class LdapLoginTest extends TestCase
         $this->assertDirectoryOptions($queries);
     }
 
-    /** TLS verification, bounded lookups, escaped filters and explicit attribute selection. */
+    /**
+     * TLS verification, bounded lookups, escaped filters and explicit attribute selection.
+     *
+     * @param list<array{string, string, array{filter: list<string>, maxItems: int, timeout: int}}> $queries
+     */
     private function assertDirectoryOptions(array $queries): void
     {
         foreach ($this->options as $connection) {
@@ -101,7 +110,11 @@ final class LdapLoginTest extends TestCase
         self::assertSame(['entryUUID', 'uid', 'memberOf', 'weatherKey'], $queries[0][2]['filter']);
     }
 
-    /** The directory cannot silently choose one account among several matches. */
+    /**
+     * The directory cannot silently choose one account among several matches.
+     *
+     * @param list<Entry> $entries
+     */
     #[DataProvider('badEntries')]
     public function testDirectoryRefusesAmbiguousIdentity(array $entries): void
     {

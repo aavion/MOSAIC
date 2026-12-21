@@ -23,7 +23,11 @@ final class McpHttpClient implements HttpClientInterface
         $this->client = $client;
     }
 
-    /** Recalculate the time left before each HTTP request, including requests made by the SDK. */
+    /**
+     * Recalculate the time left before each HTTP request, including requests made by the SDK.
+     *
+     * @param array<string, mixed> $options Symfony HTTP client request options.
+     */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $options['max_duration'] = $this->deadline?->remaining() ?? 10;

@@ -10,10 +10,19 @@ use App\Access\Principal;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Pin inheritance and explicit vetoes independently of transport behavior. */
+/**
+ * Pin inheritance and explicit vetoes independently of transport behavior.
+ *
+ * @phpstan-type Rule array{policy?: string, state?: string, permit?: list<string>, deny?: list<string>}
+ */
 final class PolicyTest extends TestCase
 {
-    /** A caller has developers and employees, but no admin role. */
+    /**
+     * A caller has developers and employees, but no admin role.
+     *
+     * @param Rule $service
+     * @param Rule $tool
+     */
     #[DataProvider('rules')]
     public function testDecision(array $service, array $tool, Decision $expected): void
     {
@@ -24,7 +33,7 @@ final class PolicyTest extends TestCase
         self::assertSame($expected, $policy->decide($caller, Decision::Deny, $child));
     }
 
-    /** @return iterable<string, array{array, array, Decision}> */
+    /** @return iterable<string, array{Rule, Rule, Decision}> */
     public static function rules(): iterable
     {
         $allow = ['permit' => ['developers']];

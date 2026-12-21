@@ -6,18 +6,39 @@ namespace App\Gateway;
 
 use App\Access\Decision;
 use App\Catalog\Catalog;
+use App\Catalog\Entry;
 use App\Version;
 
-/** Present the same authorized operations to OpenAPI clients and service help. */
+/**
+ * Present the same authorized operations to OpenAPI clients and service help.
+ *
+ * @phpstan-import-type ToolDescription from Entry
+ * @phpstan-import-type CredentialAction from ToolFailure
+ * @phpstan-type Document array{
+ *     openapi: string, info: array{title: string, version: string}, security: list<array{bearer: list<string>}>,
+ *     components: array{securitySchemes: array<string, array<string, string>>}, paths: \stdClass,
+ *     x-held-tools: list<ToolDescription>, x-unavailable: \stdClass,
+ *     x-credential-actions?: array<string, CredentialAction>
+ * }
+ */
 final class OpenApi
 {
-    /** Compact discovery uses the same local publication list as MCP. Service help always lists direct calls. */
+    /**
+     * Compact discovery uses the same local publication list as MCP. Service help always lists direct calls.
+     *
+     * @return Document
+     */
     public static function document(Catalog $catalog, ?string $service = null, bool $compact = false): array
     {
         $paths = [];
         if (null === $service) {
             foreach (Definitions::all($catalog) as $tool) {
-                $paths['/api/'.$tool->name] = self::path($tool->name, $tool->description, $tool->inputSchema, output: $tool->outputSchema);
+                $paths['/api/' . $tool->name] = self::path(
+                    $tool->name,
+                    $tool->description,
+                    $tool->inputSchema,
+                    output: $tool->outputSchema
+                );
             }
         }
 
@@ -29,7 +50,12 @@ final class OpenApi
                 continue;
             }
             $tool = $entry->operation;
-            $paths['/api/tools/'.$tool->name] = self::path($tool->name, $tool->description, $tool->schema, null !== $tool->workflow);
+            $paths['/api/tools/' . $tool->name] = self::path(
+                $tool->name,
+                $tool->description,
+                $tool->schema,
+                null !== $tool->workflow
+            );
         }
 
         return [
@@ -43,9 +69,20 @@ final class OpenApi
         ] + ($catalog->credentialActions ? ['x-credential-actions' => $catalog->credentialActions] : []);
     }
 
-    /** All gateway HTTP calls use JSON bodies, including mapped upstream GETs. */
-    private static function path(string $name, string $description, array $schema, bool $workflow = false, ?array $output = null): array
-    {
+    /**
+     * All gateway HTTP calls use JSON bodies, including mapped upstream GETs.
+     *
+     * @param array<string, mixed> $schema
+     * @param array<string, mixed>|null $output
+     * @return array{post: array<string, mixed>}
+     */
+    private static function path(
+        string $name,
+        string $description,
+        array $schema,
+        bool $workflow = false,
+        ?array $output = null,
+    ): array {
         $success = $output ?? ['type' => 'object'];
         if ($workflow) {
             $success['properties'] = ['result' => new \stdClass()] + self::progress();
@@ -67,7 +104,11 @@ final class OpenApi
         ]];
     }
 
-    /** Progress exposes local step IDs only. */
+    /**
+     * Progress exposes local step IDs only.
+     *
+     * @return array<string, array{type: string, items: array{type: string}}>
+     */
     private static function progress(): array
     {
         $ids = ['type' => 'array', 'items' => ['type' => 'string']];
@@ -75,7 +116,11 @@ final class OpenApi
         return ['completed' => $ids, 'skipped' => $ids];
     }
 
-    /** Warn HTTP clients that repeating a failed workflow may duplicate writes. */
+    /**
+     * Warn HTTP clients that repeating a failed workflow may duplicate writes.
+     *
+     * @return array{description: string, content: array<string, array{schema: array<string, mixed>}>}
+     */
     private static function workflowFailure(): array
     {
         $properties = self::progress() + [
@@ -84,7 +129,10 @@ final class OpenApi
             'failed_step' => ['type' => 'string', 'nullable' => true],
             'retryable' => ['type' => 'boolean', 'enum' => [false]],
             'nested' => ['type' => 'object'],
-            'credential_action' => ['type' => 'object', 'description' => 'Setup through the user tool. Do not replay completed steps.'],
+            'credential_action' => [
+                'type' => 'object',
+                'description' => 'Setup through the user tool. Do not replay completed steps.',
+            ],
         ];
 
         return [

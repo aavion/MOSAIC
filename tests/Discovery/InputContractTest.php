@@ -47,9 +47,13 @@ final class InputContractTest extends TestCase
         self::assertSame($schema, $saved);
         $contract = json_decode(json_encode($saved, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
         $validator = new CompliantValidator();
-        self::assertTrue($validator->validate((object) ['issues' => [(object) ['label' => 'new']]], $contract)->isValid());
+        self::assertTrue(
+            $validator->validate((object) ['issues' => [(object) ['label' => 'new']]], $contract)->isValid(),
+        );
         self::assertFalse($validator->validate((object) ['issues' => [(object) []]], $contract)->isValid());
-        self::assertFalse($validator->validate((object) ['issues' => [(object) ['label' => 'done']]], $contract)->isValid());
+        self::assertFalse(
+            $validator->validate((object) ['issues' => [(object) ['label' => 'done']]], $contract)->isValid(),
+        );
         self::assertFalse($validator->validate((object) ['issues' => []], $contract)->isValid());
     }
 
@@ -57,8 +61,15 @@ final class InputContractTest extends TestCase
     public function testStringFormats(): void
     {
         $properties = [];
-        foreach (['date' => '2025-03-01', 'date-time' => '2025-03-01T10:00:00Z', 'email' => 'alex@example.org',
-            'uuid' => '5ae8a6eb-bedd-4530-9abe-d7ad2a0478e3', 'ipv4' => '192.0.2.3', 'ipv6' => '2001:db8::1'] as $name => $example) {
+        $examples = [
+            'date' => '2025-03-01',
+            'date-time' => '2025-03-01T10:00:00Z',
+            'email' => 'alex@example.org',
+            'uuid' => '5ae8a6eb-bedd-4530-9abe-d7ad2a0478e3',
+            'ipv4' => '192.0.2.3',
+            'ipv6' => '2001:db8::1',
+        ];
+        foreach ($examples as $name => $example) {
             $properties[$name] = ['type' => 'string', 'format' => $name, 'default' => $example];
         }
         $catalog = new RemoteTools();
@@ -66,7 +77,11 @@ final class InputContractTest extends TestCase
         self::assertSame($properties, $catalog->sorted()['save']['inputSchema']['properties']);
     }
 
-    /** Root values must stay within the gateway's object and size limits. */
+    /**
+     * Root values must stay within the gateway's object and size limits.
+     *
+     * @param array<string, mixed> $schema
+     */
     #[DataProvider('invalidRoots')]
     public function testInvalidRoot(array $schema): void
     {
@@ -75,7 +90,7 @@ final class InputContractTest extends TestCase
         (new InputContract())->validate($schema);
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{array<string, mixed>}> */
     public static function invalidRoots(): iterable
     {
         yield 'non-object root' => [['type' => 'string']];
@@ -84,7 +99,11 @@ final class InputContractTest extends TestCase
         yield 'oversized schema' => [['type' => 'object', 'description' => str_repeat('x', 131072)]];
     }
 
-    /** Reject unsupported keywords at any depth before using the imported schema. */
+    /**
+     * Reject unsupported keywords at any depth before using the imported schema.
+     *
+     * @param array<string, mixed> $schema
+     */
     #[DataProvider('invalidFields')]
     public function testInvalidField(array $schema): void
     {
@@ -96,7 +115,7 @@ final class InputContractTest extends TestCase
         ]);
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{array<string, mixed>}> */
     public static function invalidFields(): iterable
     {
         yield 'external reference' => [['type' => 'object', '$ref' => 'https://other.example.org/']];
@@ -112,12 +131,16 @@ final class InputContractTest extends TestCase
         yield 'default outside enum' => [['type' => 'string', 'enum' => ['a', 'b'], 'default' => 'c']];
         yield 'fractional integer default' => [['type' => 'integer', 'default' => 1.5]];
         yield 'too many required fields' => [['type' => 'object', 'maxProperties' => 0, 'required' => ['title']]];
-        yield 'too few available fields' => [['type' => 'object', 'minProperties' => 1, 'additionalProperties' => false]];
+        yield 'too few available fields' => [
+            ['type' => 'object', 'minProperties' => 1, 'additionalProperties' => false],
+        ];
         yield 'array without items' => [['type' => 'array']];
         yield 'negative item limit' => [['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => -1]];
         yield 'wrong keyword for type' => [['type' => 'string', 'minimum' => 1]];
         yield 'inverted bounds' => [['type' => 'integer', 'minimum' => 2, 'maximum' => 0]];
-        yield 'undeclared required key' => [['type' => 'object', 'additionalProperties' => false, 'required' => ['missing']]];
+        yield 'undeclared required key' => [
+            ['type' => 'object', 'additionalProperties' => false, 'required' => ['missing']],
+        ];
         yield 'list as properties' => [['type' => 'object', 'properties' => []]];
         $deep = ['type' => 'string'];
         for ($i = 0; $i < 40; ++$i) {

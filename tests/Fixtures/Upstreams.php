@@ -32,8 +32,10 @@ final class Upstreams
                 ($this->onRequest)($options);
             }
 
-            return match ($method.' '.$url) {
-                'POST https://git.example.org/mcp' => $this->mcp(json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR)),
+            return match ($method . ' ' . $url) {
+                'POST https://git.example.org/mcp' => $this->mcp(
+                    json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR),
+                ),
                 'GET https://weather.example.org/openapi.json' => new JsonMockResponse([
                     'openapi' => '3.0.3',
                     'info' => ['title' => 'Weather', 'version' => '1'],
@@ -53,7 +55,11 @@ final class Upstreams
         });
     }
 
-    /** Send two pages so a client cannot assume a complete first page. */
+    /**
+     * Send two pages so a client cannot assume a complete first page.
+     *
+     * @param array{method: string, id?: string|int, params?: array<string, mixed>} $request
+     */
     private function mcp(array $request): MockResponse
     {
         if ('initialize' === $request['method']) {
@@ -72,7 +78,7 @@ final class Upstreams
         }
         if ($this->largeCatalog && 'tools/list' === $request['method']) {
             $tools = array_map(static fn (int $id) => [
-                'name' => 'item_'.$id,
+                'name' => 'item_' . $id,
                 'inputSchema' => ['type' => 'object'],
             ], range(1, 1001));
 

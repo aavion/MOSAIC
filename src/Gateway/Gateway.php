@@ -13,7 +13,20 @@ use App\Discovery\McpUpstream;
 use App\Workflow\Runner;
 use Opis\JsonSchema\CompliantValidator;
 
-/** The shared execution boundary for gateway operations and qualified calls. */
+/**
+ * The shared execution boundary for gateway operations and qualified calls.
+ *
+ * @phpstan-import-type Event from Activity
+ * @phpstan-import-type Document from OpenApi
+ * @phpstan-import-type ToolDescription from Entry
+ * @phpstan-type Profile array{
+ *     id: string, username: string, groups: list<string>, last_seen: string|null, activity?: list<Event>,
+ *     status?: 'ok', services?: list<array{
+ *         id: string, name: string, prefix: string, credentials_configured: bool,
+ *         last_call: array{time: string, outcome: string}|null
+ *     }>
+ * }
+ */
 final readonly class Gateway
 {
     public function __construct(
@@ -25,13 +38,22 @@ final readonly class Gateway
     ) {
     }
 
-    /** @throws ToolFailure for unavailable operations or invalid arguments */
+    /**
+     * @param array<string, mixed> $args Unvalidated input from either transport.
+     * @return array<string, mixed> The selected operation's response.
+     * @throws ToolFailure for unavailable operations or invalid arguments
+     */
     public function run(Catalog $catalog, string $name, array $args): array
     {
         return $this->dispatch($catalog, $name, $args, null);
     }
 
-    /** Route nested calls through the same authorization, validation and audit boundaries. */
+    /**
+     * Route nested calls through the same authorization, validation and audit boundaries.
+     *
+     * @param array<string, mixed> $args
+     * @return ($name is 'call' ? array{result: mixed, ...} : array<string, mixed>)
+     */
     private function dispatch(Catalog $catalog, string $name, array $args, ?Runner $runner): array
     {
         $definition = Definitions::all($catalog)[$name] ?? throw new ToolFailure('unknown_tool', 404);
@@ -63,15 +85,18 @@ final readonly class Gateway
         }
     }
 
-    /** Allocate workflow state only for a composed call, shared by its descendants. */
+    /**
+     * Allocate workflow state only for a composed call, shared by its descendants.
+     *
+     * @return array{result: mixed, completed?: list<string>, skipped?: list<string>}
+     */
     private function execute(Catalog $catalog, Entry $entry, \stdClass $input, ?Runner $runner): array
     {
         if ($workflow = $entry->operation->workflow) {
             $runner ??= new Runner();
 
             return $runner->run($workflow, $input, fn (string $target, \stdClass $arguments) =>
-                $this->dispatch($catalog, 'call', ['tool' => $target, 'arguments' => $arguments], $runner)
-            );
+                $this->dispatch($catalog, 'call', ['tool' => $target, 'arguments' => $arguments], $runner));
         }
 
         return null === $entry->operation->method
@@ -91,7 +116,11 @@ final readonly class Gateway
         return new Entry($catalog->target($entry->service, $deadline), $entry->operation, $entry->access);
     }
 
-    /** Preserve object and array distinctions in dynamically selected JSON schemas. */
+    /**
+     * Preserve object and array distinctions in dynamically selected JSON schemas.
+     *
+     * @param array<string, mixed> $schema
+     */
     private function validate(\stdClass $input, array $schema): void
     {
         $contract = json_decode(json_encode($schema, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
@@ -100,7 +129,12 @@ final readonly class Gateway
         }
     }
 
-    /** Resolve explicit selectors without guessing between tool and service names. */
+    /**
+     * Resolve explicit selectors without guessing between tool and service names.
+     *
+     * @param array{service?: string, tool?: string} $args
+     * @return Document|ToolDescription|array{tools: list<\Mcp\Schema\Tool>, instructions: list<string>}
+     */
     private function help(Catalog $catalog, array $args): array
     {
         if (isset($args['service'], $args['tool'])) {
@@ -119,7 +153,14 @@ final readonly class Gateway
         ];
     }
 
-    /** Only a short-lived setup code can travel through a model. Secret entry happens in the browser. */
+    /**
+     * Only a short-lived setup code can travel through a model. Secret entry happens in the browser.
+     *
+     * @param array{action?: string, service?: string} $args
+     * @return (Profile|array{service: string, deleted: true}
+     *     |array{services: list<array{id: string, name: string, prefix: string, stored: bool}>}
+     *     |array{service: string, url: string, expires_in: int, credential_format: string, code: string})
+     */
     private function user(Catalog $catalog, array $args): array
     {
         $action = $args['action'] ?? 'profile';
@@ -147,12 +188,20 @@ final readonly class Gateway
             return ['service' => $target->id, 'deleted' => true];
         }
 
-        return ['service' => $target->id, 'url' => $catalog->publicOrigin().'/credentials', 'expires_in' => PersonalTokens::LIFETIME,
+        return [
+            'service' => $target->id,
+            'url' => $catalog->publicOrigin() . '/credentials',
+            'expires_in' => PersonalTokens::LIFETIME,
             'credential_format' => 'basic' === $target->auth->type ? 'user:pass' : 'value',
-            'code' => $this->personal->start($catalog->caller, $target)];
+            'code' => $this->personal->start($catalog->caller, $target),
+        ];
     }
 
-    /** Read only the current identity and local activity, without probing upstream targets. */
+    /**
+     * Read only the current identity and local activity, without probing upstream targets.
+     *
+     * @return Profile
+     */
     private function profile(Catalog $catalog, bool $includeActivity): array
     {
         $caller = $catalog->caller;

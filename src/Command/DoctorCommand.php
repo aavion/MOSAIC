@@ -20,7 +20,10 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Lock\LockFactory;
 
 /** Require passing local checks before any explicitly requested service or provider probes. */
-#[AsCommand(name: 'mosaic:doctor', description: 'Check local deployment health and optionally probe configured endpoints.')]
+#[AsCommand(
+    name: 'mosaic:doctor',
+    description: 'Check local deployment health and optionally probe configured endpoints.'
+)]
 final readonly class DoctorCommand
 {
     /** @param \Closure(): RemoteChecks $remote Keep network clients out of offline checks. */
@@ -91,8 +94,11 @@ final readonly class DoctorCommand
     ): int {
         $checks = [];
         if (null !== $connectivity) {
-            $checks[] = ['Upstream reachability (HEAD)', fn () => ($this->remote)()->connectivity($config, $connectivity, $user),
-                'Check service visibility, URL and TLS.'];
+            $checks[] = [
+                'Upstream reachability (HEAD)',
+                fn () => ($this->remote)()->connectivity($config, $connectivity, $user),
+                'Check service visibility, URL and TLS.',
+            ];
         }
         if ($provider) {
             $checks[] = ['Login provider', fn () => ($this->remote)()->provider($config),
@@ -144,7 +150,7 @@ final readonly class DoctorCommand
     /** Check reads as well as writes because a disabled cache may acknowledge a discarded write. */
     private function cacheRoundTrip(): bool
     {
-        $key = 'mosaic.doctor.'.bin2hex(random_bytes(16));
+        $key = 'mosaic.doctor.' . bin2hex(random_bytes(16));
         try {
             $item = $this->cache->getItem($key)->set($key)->expiresAfter(60);
             $passed = $this->cache->save($item) && $key === $this->cache->getItem($key)->get();

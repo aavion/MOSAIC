@@ -28,8 +28,8 @@ final class DoctorCommandTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
-        (new Filesystem())->dumpFile($this->directory.'/gateway.yaml', <<<'YAML'
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
+        (new Filesystem())->dumpFile($this->directory . '/gateway.yaml', <<<'YAML'
             connections:
               - id: private
                 name: Private
@@ -54,16 +54,16 @@ final class DoctorCommandTest extends TestCase
         self::assertStringContainsString('[OK] Configuration', $result->getOutput());
         self::assertStringContainsString('[SKIP] Vault', $result->getOutput());
         self::assertStringNotContainsString('private', $result->getOutput());
-        self::assertDirectoryDoesNotExist($this->directory.'/data');
+        self::assertDirectoryDoesNotExist($this->directory . '/data');
     }
 
     /** Probes remove only their own records and release the lock on every run. */
     public function testRepeatableChecks(): void
     {
         $key = base64_encode(random_bytes(32));
-        $vault = new Vault($this->directory.'/data', $key);
+        $vault = new Vault($this->directory . '/data', $key);
         $vault->put('fixture', 'persistent', ['private-token']);
-        $record = glob($this->directory.'/data/*.vault')[0];
+        $record = glob($this->directory . '/data/*.vault')[0];
         $before = file_get_contents($record);
         $this->cache->save($this->cache->getItem('unrelated')->set('cached'));
         $command = $this->command($key);
@@ -77,48 +77,50 @@ final class DoctorCommandTest extends TestCase
         self::assertSame('cached', $this->cache->getItem('unrelated')->get());
         self::assertSame(['unrelated'], array_keys($this->cache->getValues()));
         self::assertSame($before, file_get_contents($record));
-        self::assertSame([$record], glob($this->directory.'/data/*.vault'));
-        self::assertSame([], glob($this->directory.'/data/*/*.vault'));
+        self::assertSame([$record], glob($this->directory . '/data/*.vault'));
+        self::assertSame([], glob($this->directory . '/data/*/*.vault'));
     }
 
     /** A bad local specification must not hide independent failures or print operator data. */
     public function testReportEveryFailure(): void
     {
-        file_put_contents($this->directory.'/gateway.yaml', "\n    specs: private.yaml\n", FILE_APPEND);
-        file_put_contents($this->directory.'/private.yaml', 'invalid: document');
+        file_put_contents($this->directory . '/gateway.yaml', "\n    specs: private.yaml\n", FILE_APPEND);
+        file_put_contents($this->directory . '/private.yaml', 'invalid: document');
         $this->locks = new LockFactory(new NullStore());
         $result = $this->command('private-key', true)->run([]);
         self::assertSame(1, $result->statusCode);
         foreach (['Configuration', 'Application cache', 'Lock store', 'Vault'] as $name) {
-            self::assertStringContainsString('[FAIL] '.$name, $result->getOutput());
+            self::assertStringContainsString('[FAIL] ' . $name, $result->getOutput());
         }
         self::assertStringContainsString('mosaic:validate', $result->getOutput());
         self::assertStringNotContainsString('private', $result->getOutput());
-        self::assertDirectoryDoesNotExist($this->directory.'/data');
+        self::assertDirectoryDoesNotExist($this->directory . '/data');
     }
 
     /** Valid key material alone cannot establish that the account may access storage. */
     public function testUnsafeDirectory(): void
     {
-        mkdir($this->directory.'/data');
-        chmod($this->directory.'/data', 0755);
+        mkdir($this->directory . '/data');
+        chmod($this->directory . '/data', 0755);
         $result = $this->command(base64_encode(random_bytes(32)))->run([]);
         self::assertSame(1, $result->statusCode);
         self::assertStringContainsString('[FAIL] Vault', $result->getOutput());
         self::assertStringNotContainsString($this->directory, $result->getOutput());
-        self::assertSame(0755, fileperms($this->directory.'/data') & 0777);
+        self::assertSame(0755, fileperms($this->directory . '/data') & 0777);
     }
 
     /** Keep the loader cache separate so the probe's cleanup can be checked in isolation. */
     private function command(?string $key = null, bool $discardWrites = false): CommandTester
     {
-        $vault = new Vault($this->directory.'/data', $key);
+        $vault = new Vault($this->directory . '/data', $key);
         $loader = new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'gateway.yaml', $vault);
 
         return new CommandTester(new DoctorCommand(
             new ValidateCommand($loader, new Importer()),
             $discardWrites ? new NullAdapter() : $this->cache,
-            $this->locks, $vault, null !== $key,
+            $this->locks,
+            $vault,
+            null !== $key,
             static fn () => throw new \LogicException('Unexpected network probe.'),
         ));
     }

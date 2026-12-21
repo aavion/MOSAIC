@@ -46,7 +46,7 @@ final readonly class StatusPageController
         return new Response($html, headers: [
             'Cache-Control' => 'private, no-store',
             'Content-Security-Policy' => "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; "
-                ."base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+                . "base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
             'Referrer-Policy' => 'no-referrer',
         ]);
     }

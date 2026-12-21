@@ -46,7 +46,7 @@ final readonly class OAuthController
             $response = $this->dispatch($request);
         } catch (OAuthFailure $error) {
             $response = new JsonResponse(['error' => $error->getMessage()], 400);
-        } catch (StorageFailure|InvalidConfiguration) {
+        } catch (StorageFailure | InvalidConfiguration) {
             $response = new JsonResponse(['error' => 'temporarily_unavailable'], 503, ['Retry-After' => '5']);
         }
         $response->headers->set('Cache-Control', 'private, no-store');
@@ -83,7 +83,11 @@ final readonly class OAuthController
         };
     }
 
-    /** A provider session may have expired between consent and exchange or during a refresh. */
+    /**
+     * A provider session may have expired between consent and exchange or during a refresh.
+     *
+     * @param array<string, string> $form
+     */
     private function token(#[\SensitiveParameter] array $form, GatewayConfig $config): Response
     {
         if ('authorization_code' === ($form['grant_type'] ?? null)) {
@@ -101,7 +105,11 @@ final readonly class OAuthController
         return new JsonResponse($tokens);
     }
 
-    /** The same empty 200 response covers revocation, expired tokens and client mismatches. */
+    /**
+     * The same empty 200 response covers revocation, expired tokens and client mismatches.
+     *
+     * @param array<string, string> $form
+     */
     private function revoke(#[\SensitiveParameter] array $form): Response
     {
         if ('' === ($form['client_id'] ?? '') || isset($form['client_secret']) || isset($form['client_assertion'])) {

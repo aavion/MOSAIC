@@ -13,7 +13,11 @@ use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Yaml\Yaml;
 
-/** Check workflow contracts and static dependencies without upstream discovery. */
+/**
+ * Check workflow contracts and static dependencies without upstream discovery.
+ *
+ * @phpstan-type Document array{connections: list<array<string, mixed>>, tools?: list<array<string, mixed>>}
+ */
 final class WorkflowConfigTest extends TestCase
 {
     private string $directory;
@@ -21,7 +25,7 @@ final class WorkflowConfigTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->directory);
         $this->loader = new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'main.yaml');
     }
@@ -34,7 +38,7 @@ final class WorkflowConfigTest extends TestCase
     /** Included root tools share one synthetic service while retaining their own rules. */
     public function testPublishedAndVirtualTools(): void
     {
-        file_put_contents($this->directory.'/main.yaml', <<<'YAML'
+        file_put_contents($this->directory . '/main.yaml', <<<'YAML'
             connections:
               - id: internal
                 name: Internal
@@ -66,8 +70,8 @@ final class WorkflowConfigTest extends TestCase
                     when: {value: '{input.include}', equals: true}
                 output: {items: ['{issues.result}', null]}
             YAML);
-        file_put_contents($this->directory.'/virtual.yaml', "tools: [{file: nested.yaml}]");
-        file_put_contents($this->directory.'/nested.yaml', <<<'YAML'
+        file_put_contents($this->directory . '/virtual.yaml', "tools: [{file: nested.yaml}]");
+        file_put_contents($this->directory . '/nested.yaml', <<<'YAML'
             tools:
               - name: issues
                 description: Issues
@@ -76,7 +80,10 @@ final class WorkflowConfigTest extends TestCase
                   - {id: get, tool: git_list_issues}
                   - {id: fallback, tool: git_list_recent, when: {value: '{get.result}', equals: null}}
             YAML);
-        file_put_contents($this->directory.'/root.yaml', "tools: [{prefix: pub, name: all, description: All, steps: [{id: get, tool: pub_inspect}]}]");
+        file_put_contents(
+            $this->directory . '/root.yaml',
+            "tools: [{prefix: pub, name: all, description: All, steps: [{id: get, tool: pub_inspect}]}]"
+        );
 
         $config = $this->loader->load();
         $virtual = $config->connections['internal'];
@@ -97,7 +104,10 @@ final class WorkflowConfigTest extends TestCase
         self::assertTrue($tool->workflow->steps[0]->when->equals);
         self::assertSame(['{issues.result}', null], $tool->workflow->output->items);
 
-        file_put_contents($this->directory.'/nested.yaml', "tools: [{name: issues, description: Issues, steps: [{id: get, tool: git_delete}]}]");
+        file_put_contents(
+            $this->directory . '/nested.yaml',
+            "tools: [{name: issues, description: Issues, steps: [{id: get, tool: git_delete}]}]"
+        );
         $this->expectException(InvalidConfiguration::class);
         $this->expectExceptionMessage('excluded');
         $this->loader->load();
@@ -109,28 +119,32 @@ final class WorkflowConfigTest extends TestCase
         $root = self::base();
         $target = 'api_ping';
         foreach (range(1, 4) as $index) {
-            $root['tools'][] = self::workflow('step'.$index, $target);
-            $target = 'pub_step'.$index;
+            $root['tools'][] = self::workflow('step' . $index, $target);
+            $target = 'pub_step' . $index;
         }
-        file_put_contents($this->directory.'/main.yaml', Yaml::dump($root));
+        file_put_contents($this->directory . '/main.yaml', Yaml::dump($root));
         self::assertCount(4, $this->loader->load()->connections['root-pub']->tools);
         $root['tools'][] = self::workflow('step5', $target);
-        file_put_contents($this->directory.'/main.yaml', Yaml::dump($root));
+        file_put_contents($this->directory . '/main.yaml', Yaml::dump($root));
         $this->expectException(InvalidConfiguration::class);
         $this->expectExceptionMessage('depth');
         $this->loader->load();
     }
 
-    /** No graph containing an invalid step can be activated. */
+    /**
+     * No graph containing an invalid step can be activated.
+     *
+     * @param Document $root
+     */
     #[DataProvider('invalidConfigurations')]
     public function testInvalidConfig(array $root): void
     {
-        file_put_contents($this->directory.'/main.yaml', Yaml::dump($root, 10));
+        file_put_contents($this->directory . '/main.yaml', Yaml::dump($root, 10));
         $this->expectException(InvalidConfiguration::class);
         $this->loader->load();
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{Document}> */
     public static function invalidConfigurations(): iterable
     {
         $root = self::base();
@@ -149,17 +163,28 @@ final class WorkflowConfigTest extends TestCase
         yield 'duplicate step ID' => $tool(['steps' => [...$valid['steps'], ...$valid['steps']]]);
         yield 'reserved step ID' => $tool(['steps' => [['id' => 'input', 'tool' => 'api_ping']]]);
         yield 'empty steps' => $tool(['steps' => []]);
-        yield 'too many steps' => $tool(['steps' => array_map(static fn ($n) => ['id' => 's'.$n, 'tool' => 'api_ping'], range(1, 17))]);
+        yield 'too many steps' => $tool(['steps' => array_map(
+            static fn ($n) => ['id' => 's' . $n, 'tool' => 'api_ping'],
+            range(1, 17)
+        )]);
         yield 'null output' => $tool(['output' => null]);
         yield 'non-finite output' => $tool(['output' => ['total' => INF]]);
-        yield 'reference before step' => $tool(['steps' => [['id' => 'get', 'tool' => 'api_ping', 'arguments' => ['a' => '{get.result}']]]]);
+        yield 'reference before step' => $tool(['steps' => [[
+            'id' => 'get',
+            'tool' => 'api_ping',
+            'arguments' => ['a' => '{get.result}']
+        ]]]);
         yield 'undeclared input' => $tool(['output' => '{input.missing}']);
-        yield 'literal condition' => $tool(['steps' => [['id' => 'get', 'tool' => 'api_ping', 'when' => ['value' => 'text', 'equals' => true]]]]);
+        yield 'literal condition' => $tool(['steps' => [[
+            'id' => 'get',
+            'tool' => 'api_ping',
+            'when' => ['value' => 'text', 'equals' => true]
+        ]]]);
         $step = $valid['steps'][0];
         yield 'non-object arguments' => $tool(['steps' => [$step + ['arguments' => ['value']]]]);
         yield 'list condition' => $tool(['steps' => [$step + ['when' => ['value' => '{input}', 'equals' => []]]]]);
         foreach (['_session', '_request'] as $name) {
-            yield 'reserved '.$name => $tool(['inputSchema' => [
+            yield 'reserved ' . $name => $tool(['inputSchema' => [
                 'type' => 'object', 'properties' => [$name => ['type' => 'string']], 'additionalProperties' => false,
             ]]);
         }
@@ -171,12 +196,21 @@ final class WorkflowConfigTest extends TestCase
         yield 'unsupported glob' => [$dynamic + ['tools' => [$valid]]];
         $virtual = ['id' => 'local', 'type' => 'virtual', 'name' => 'Local', 'prefix' => 'loc'];
         $virtual['tools'] = [array_diff_key($valid, ['prefix' => true])];
-        foreach (['server' => 'https://other.example.org', 'auth' => ['type' => 'bearer', 'credentials' => '%env(KEY)%']] as $key => $value) {
-            yield 'virtual '.$key => [['connections' => [...$root['connections'], $virtual + [$key => $value]]]];
+        foreach (
+            [
+                'server' => 'https://other.example.org',
+                'auth' => ['type' => 'bearer', 'credentials' => '%env(KEY)%']
+            ] as $key => $value
+        ) {
+            yield 'virtual ' . $key => [['connections' => [...$root['connections'], $virtual + [$key => $value]]]];
         }
     }
 
-    /** Provide a known target so malformed definitions cannot fail on missing dependencies. */
+    /**
+     * Provide a known target so malformed definitions cannot fail on missing dependencies.
+     *
+     * @return array{connections: non-empty-list<array<string, mixed>>}
+     */
     private static function base(): array
     {
         return ['connections' => [[
@@ -185,9 +219,20 @@ final class WorkflowConfigTest extends TestCase
         ]]];
     }
 
-    /** Build a single-step published operation. */
+    /**
+     * Build a single-step published operation.
+     *
+     * @return array{
+     *     prefix: string, name: string, description: string, steps: array{array{id: string, tool: string}}
+     * }
+     */
     private static function workflow(string $name = 'test', string $target = 'api_ping'): array
     {
-        return ['prefix' => 'pub', 'name' => $name, 'description' => 'Test', 'steps' => [['id' => 'read', 'tool' => $target]]];
+        return [
+            'prefix' => 'pub',
+            'name' => $name,
+            'description' => 'Test',
+            'steps' => [['id' => 'read', 'tool' => $target]]
+        ];
     }
 }

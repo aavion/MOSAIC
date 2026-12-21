@@ -8,14 +8,25 @@ use App\Access\Principal;
 use League\OAuth2\Client\OptionProvider\HttpBasicAuthOptionProvider;
 use League\OAuth2\Client\Provider\GenericProvider;
 
-/** Use a fresh League provider per authorization request. Do not retain tokens between calls. */
+/**
+ * Use a fresh League provider per authorization request. Do not retain tokens between calls.
+ *
+ * @phpstan-import-type Provider from \App\Configuration\SecuritySettings
+ * @phpstan-type Endpoints array{
+ *     authorization_endpoint: string, token_endpoint: string, userinfo_endpoint: string,
+ *     jwks_uri?: string, basic?: bool
+ * }
+ */
 final readonly class OAuthLogin
 {
     public function __construct(private ProviderHttp $http, private OpenId $openId)
     {
     }
 
-    /** @return array{url: string, context: array<string, string>} */
+    /**
+     * @param Provider $config
+     * @return array{url: string, context: array<string, string>}
+     */
     public function begin(#[\SensitiveParameter] array $config, string $callback, string $state): array
     {
         if (empty($state)) {
@@ -34,7 +45,12 @@ final readonly class OAuthLogin
         return ['url' => $url, 'context' => $context];
     }
 
-    /** Redeem one code and compare the signed OIDC subject with the UserInfo subject. */
+    /**
+     * Redeem one code and compare the signed OIDC subject with the UserInfo subject.
+     *
+     * @param Provider $config
+     * @param array<string, string> $context
+     */
     public function finish(
         #[\SensitiveParameter] array $config,
         string $callback,
@@ -42,9 +58,11 @@ final readonly class OAuthLogin
         #[\SensitiveParameter] array $context,
     ): Principal {
         $endpoints = $this->endpoints($config);
-        if ('' === $code || strlen($code) > 16384 || !is_string($context['verifier'] ?? null)
+        if (
+            '' === $code || strlen($code) > 16384 || !is_string($context['verifier'] ?? null)
             || !preg_match('/\A[A-Za-z0-9._~-]{43,128}\z/', $context['verifier'])
-            || ($context['binding'] ?? null) !== $this->binding($config, $callback, $endpoints)) {
+            || ($context['binding'] ?? null) !== $this->binding($config, $callback, $endpoints)
+        ) {
             throw new IdentityFailure();
         }
         $provider = $this->provider($config, $callback, $endpoints);
@@ -55,21 +73,38 @@ final readonly class OAuthLogin
             throw new IdentityFailure();
         }
         $subject = 'oidc' === $config['type'] ? $this->openId->subject(
-            $config, $endpoints['jwks_uri'], $values['id_token'] ?? '', $context['nonce'] ?? '', $token->getToken(),
+            $config,
+            $endpoints['jwks_uri'],
+            $values['id_token'] ?? '',
+            $context['nonce'] ?? '',
+            $token->getToken(),
         ) : null;
 
         return $this->profile($config, $endpoints, $token->getToken(), $token->getExpires(), $subject);
     }
 
-    /** Read current fields from the provider. Never fall back to an old ID token or cached groups. */
+    /**
+     * Read current fields from the provider. Never fall back to an old ID token or cached groups.
+     *
+     * @param Provider $config
+     */
     public function renew(#[\SensitiveParameter] array $config, #[\SensitiveParameter] Principal $identity): Principal
     {
         return $this->profile(
-            $config, $this->endpoints($config), $identity->subjectToken ?? '', $identity->expiresAt, $identity->id,
+            $config,
+            $this->endpoints($config),
+            $identity->subjectToken ?? '',
+            $identity->expiresAt,
+            $identity->id,
         );
     }
 
-    /** Only the provider's bearer token can reach the trusted identity endpoint. */
+    /**
+     * Only the provider's bearer token can reach the trusted identity endpoint.
+     *
+     * @param Provider $config
+     * @param Endpoints $endpoints
+     */
     private function profile(
         #[\SensitiveParameter] array $config,
         array $endpoints,
@@ -77,8 +112,10 @@ final readonly class OAuthLogin
         ?int $expires,
         ?string $subject,
     ): Principal {
-        if (($expires ?? PHP_INT_MAX) <= time() || strlen($token) > 16384
-            || !preg_match('#\A[A-Za-z0-9._~+/-]+=*\z#', $token)) {
+        if (
+            ($expires ?? PHP_INT_MAX) <= time() || strlen($token) > 16384
+            || !preg_match('#\A[A-Za-z0-9._~+/-]+=*\z#', $token)
+        ) {
             throw new IdentityFailure();
         }
         $fields = $this->http->read($endpoints['userinfo_endpoint'], $token);
@@ -89,7 +126,12 @@ final readonly class OAuthLogin
         return Profile::principal($config, $fields, $token, $expires);
     }
 
-    /** An OAuth-only deployment pins all provider endpoints in operator configuration. */
+    /**
+     * An OAuth-only deployment pins all provider endpoints in operator configuration.
+     *
+     * @param Provider $config
+     * @return Endpoints
+     */
     private function endpoints(#[\SensitiveParameter] array $config): array
     {
         if ('oidc' === $config['type']) {
@@ -108,13 +150,23 @@ final readonly class OAuthLogin
         return $endpoints;
     }
 
-    /** Bind pending logins to the original client, provider and endpoint set. */
+    /**
+     * Bind pending logins to the original client, provider and endpoint set.
+     *
+     * @param Provider $config
+     * @param Endpoints $endpoints
+     */
     private function binding(#[\SensitiveParameter] array $config, string $callback, array $endpoints): string
     {
         return hash('sha256', serialize([Profile::issuer($config), $config['client_id'], $callback, $endpoints]));
     }
 
-    /** Request S256 for every flow and use the registered confidential client to exchange codes. */
+    /**
+     * Request S256 for every flow and use the registered confidential client to exchange codes.
+     *
+     * @param Provider $config
+     * @param Endpoints $endpoints
+     */
     private function provider(#[\SensitiveParameter] array $config, string $callback, array $endpoints): GenericProvider
     {
         ProviderHttp::origin($callback);

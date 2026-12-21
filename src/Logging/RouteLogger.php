@@ -18,8 +18,10 @@ final class RouteLogger extends AbstractLogger
     public function log(mixed $level, string|\Stringable $message, #[\SensitiveParameter] array $context = []): void
     {
         $route = $context['route'] ?? '';
-        if (isset($context['request_uri']) && (str_starts_with($route, 'oauth_')
-            || in_array($route, ['authorize', 'consent', 'callback', 'credentials'], true))) {
+        if (
+            isset($context['request_uri']) && (str_starts_with($route, 'oauth_')
+            || in_array($route, ['authorize', 'consent', 'callback', 'credentials'], true))
+        ) {
             $context['request_uri'] = explode('?', $context['request_uri'], 2)[0];
         }
 

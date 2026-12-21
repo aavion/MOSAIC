@@ -32,7 +32,11 @@ final class Parameters
     public static function body(#[\SensitiveParameter] Request $request, string $mediaType): string
     {
         $type = strtolower(trim(explode(';', $request->headers->get('Content-Type', ''), 2)[0]));
-        if ('POST' !== $request->getRealMethod() || $mediaType !== $type || '' !== $request->server->get('QUERY_STRING', '')) {
+        if (
+            'POST' !== $request->getRealMethod()
+            || $mediaType !== $type
+            || '' !== $request->server->get('QUERY_STRING', '')
+        ) {
             throw new OAuthFailure('invalid_request');
         }
         $body = stream_get_contents($request->getContent(true), self::LIMIT + 1);
@@ -59,8 +63,10 @@ final class Parameters
         }
         $fields = [];
         foreach ($pairs as [$name, $value]) {
-            if (!preg_match('/\A[A-Za-z_][A-Za-z0-9_.-]{0,127}\z/', $name) || isset($fields[$name])
-                || null === $value || 0 !== preg_match('/\p{Cc}/u', $value)) {
+            if (
+                !preg_match('/\A[A-Za-z_][A-Za-z0-9_.-]{0,127}\z/', $name) || isset($fields[$name])
+                || null === $value || 0 !== preg_match('/\p{Cc}/u', $value)
+            ) {
                 throw new OAuthFailure('invalid_request');
             }
             $fields[$name] = $value;

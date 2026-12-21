@@ -6,9 +6,25 @@ namespace App\Configuration;
 
 use App\Storage\Vault;
 
-/** Security options resolved on every load. These values never enter the YAML cache. */
+/**
+ * Security options resolved on every load. These values never enter the YAML cache.
+ *
+ * @phpstan-type Provider array{
+ *     type: 'oidc'|'oauth'|'ldap', issuer?: string, subject?: string, username?: string, groups?: string,
+ *     credentials?: list<string>, client_id?: string, client_secret?: string, scopes?: list<string>,
+ *     trusted_origins?: list<string>, authorization_endpoint?: string, token_endpoint?: string,
+ *     userinfo_endpoint?: string, host?: string, port?: int, base_dn?: string, bind_dn?: string,
+ *     bind_password?: string
+ * }
+ * @phpstan-type Exchange array{endpoint: string, client_id: string, client_secret: string}
+ */
 final readonly class SecuritySettings
 {
+    /**
+     * @param Provider|null $provider
+     * @param Exchange|null $exchange
+     * @param list<string> $redirectHosts
+     */
     public function __construct(
         public ?string $origin = null,
         #[\SensitiveParameter] public ?array $provider = null,
@@ -31,12 +47,20 @@ final readonly class SecuritySettings
         $oauth = $settings->oauth;
         $provider = self::resolve($oauth->provider);
         self::validateMapping($provider);
-        if ('ldap' === $provider['type'] && (!extension_loaded('ldap') || !class_exists(\Symfony\Component\Ldap\Ldap::class))) {
+        if (
+            'ldap' === $provider['type']
+            && (!extension_loaded('ldap') || !class_exists(\Symfony\Component\Ldap\Ldap::class))
+        ) {
             throw new InvalidConfiguration('The LDAP provider requires symfony/ldap and ext-ldap.');
         }
 
-        return new self($origin, $provider, isset($oauth->exchange) ? self::resolve($oauth->exchange) : null,
-            array_map('strtolower', $oauth->redirect_hosts ?? []), (int) ($oauth->claims_ttl ?? 60));
+        return new self(
+            $origin,
+            $provider,
+            isset($oauth->exchange) ? self::resolve($oauth->exchange) : null,
+            array_map('strtolower', $oauth->redirect_hosts ?? []),
+            (int) ($oauth->claims_ttl ?? 60)
+        );
     }
 
     /** Match Symfony's request origin format, including its omission of the default HTTPS port. */
@@ -47,14 +71,18 @@ final readonly class SecuritySettings
             return null;
         }
 
-        if (strlen($url) > 2048 || !preg_match('/\Ahttps:\/\/([a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?\z/', $url, $parts)
-            || !filter_var($url, FILTER_VALIDATE_URL) || 0 === (int) ($parts[2] ?? 443)) {
-            throw new InvalidConfiguration('Invalid security endpoint. Use an HTTPS origin for DEFAULT_URI or settings.public_url.');
+        if (
+            strlen($url) > 2048 || !preg_match('/\Ahttps:\/\/([a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?\z/', $url, $parts)
+            || !filter_var($url, FILTER_VALIDATE_URL) || 0 === (int) ($parts[2] ?? 443)
+        ) {
+            throw new InvalidConfiguration(
+                'Invalid security endpoint. Use an HTTPS origin for DEFAULT_URI or settings.public_url.'
+            );
         }
 
         $port = (int) ($parts[2] ?? 443);
 
-        return 'https://'.strtolower($parts[1]).(443 === $port ? '' : ':'.$port);
+        return 'https://' . strtolower($parts[1]) . (443 === $port ? '' : ':' . $port);
     }
 
     /** A provider or mapping change invalidates prior sessions and pending login requests. */
@@ -66,10 +94,14 @@ final readonly class SecuritySettings
     /** Both transports expose the same protected gateway resource. */
     public function resource(): string
     {
-        return $this->origin.'/mcp';
+        return $this->origin . '/mcp';
     }
 
-    /** Profile data is public to the caller. A credential must never populate one of those fields. */
+    /**
+     * Profile data is public to the caller. A credential must never populate one of those fields.
+     *
+     * @param Provider $provider
+     */
     private static function validateMapping(#[\SensitiveParameter] array $provider): void
     {
         $ldap = 'ldap' === $provider['type'];
@@ -88,7 +120,11 @@ final readonly class SecuritySettings
         }
     }
 
-    /** Check pinned endpoints and resolve only secret-bearing fields. */
+    /**
+     * Check pinned endpoints and resolve only secret-bearing fields.
+     *
+     * @return Provider|Exchange
+     */
     private static function resolve(\stdClass $node): array
     {
         $config = (array) $node;

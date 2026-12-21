@@ -48,8 +48,11 @@ final class RunnerTest extends TestCase
             return ['result' => 1];
         };
         try {
-            $runner->run($this->sequence(2), new \stdClass(),
-                fn () => $runner->run($this->sequence(16), new \stdClass(), $leaf));
+            $runner->run(
+                $this->sequence(2),
+                new \stdClass(),
+                fn () => $runner->run($this->sequence(16), new \stdClass(), $leaf)
+            );
             self::fail('Nested workflow reset the step count.');
         } catch (ToolFailure $error) {
             self::assertSame('workflow_step_limit', $error->payload()['nested']['cause']);
@@ -123,6 +126,9 @@ final class RunnerTest extends TestCase
     /** Create distinct step labels in a single scope. */
     private function sequence(int $count): Workflow
     {
-        return new Workflow(array_map(static fn ($n) => (object) ['id' => 's'.$n, 'tool' => 'up_test'], range(1, $count)));
+        return new Workflow(array_map(
+            static fn ($n) => (object) ['id' => 's' . $n, 'tool' => 'up_test'],
+            range(1, $count),
+        ));
     }
 }

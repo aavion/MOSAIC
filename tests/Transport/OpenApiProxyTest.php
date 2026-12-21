@@ -23,14 +23,14 @@ final class OpenApiProxyTest extends WebTestCase
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->root = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $files = new Filesystem();
-        $files->copy(__DIR__.'/../../docs/examples/openapi.yaml', $this->root.'/gateway.yaml');
-        $files->copy(__DIR__.'/../../docs/examples/issues.yaml', $this->root.'/mosaic/issues.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/openapi.yaml', $this->root . '/gateway.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/issues.yaml', $this->root . '/mosaic/issues.yaml');
         $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         $this->client = self::createClient([], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40),
-            'REMOTE_ADDR' => '198.51.100.'.random_int(1, 254),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('a', 40),
+            'REMOTE_ADDR' => '198.51.100.' . random_int(1, 254),
         ]);
         $this->client->disableReboot();
         $loader = new ConfigLoader(new YamlFiles($this->root, new ArrayAdapter()), 'gateway.yaml');
@@ -61,10 +61,13 @@ final class OpenApiProxyTest extends WebTestCase
         $input = ['project' => 'My Space', 'body' => ['title' => 'Test', 'labels' => ['a', 'b']]];
         $this->client->jsonRequest('POST', '/api/tools/tr_create_issue', $input);
         self::assertResponseStatusCodeSame(403);
-        self::assertSame('tool_on_hold', $this->mcp('call', ['tool' => 'tr_create_issue', 'arguments' => $input])['error']);
+        self::assertSame(
+            'tool_on_hold',
+            $this->mcp('call', ['tool' => 'tr_create_issue', 'arguments' => $input])['error'],
+        );
         self::assertSame(0, $this->http->getRequestsCount());
 
-        $file = $this->root.'/gateway.yaml';
+        $file = $this->root . '/gateway.yaml';
         $original = file_get_contents($file);
         file_put_contents($file, str_replace('state: hold', 'policy: inherit', $original));
         $this->checkPermittedPost($input);
@@ -78,10 +81,17 @@ final class OpenApiProxyTest extends WebTestCase
         self::assertSame(2, $this->http->getRequestsCount());
     }
 
-    /** Validation failures cannot send traffic. Defaults are annotations, never injected arguments. */
+    /**
+     * Validation failures cannot send traffic. Defaults are annotations, never injected arguments.
+     *
+     * @param array{project: string, body: array{title: string, labels: list<string>}} $input
+     */
     private function checkPermittedPost(array $input): void
     {
-        $this->client->jsonRequest('POST', '/api/tools/tr_create_issue', ['project' => 'a', 'body' => ['title' => 'test', 'labels' => [1]]]);
+        $this->client->jsonRequest('POST', '/api/tools/tr_create_issue', [
+            'project' => 'a',
+            'body' => ['title' => 'test', 'labels' => [1]],
+        ]);
         self::assertResponseStatusCodeSame(400);
         self::assertSame(0, $this->http->getRequestsCount());
 
@@ -103,7 +113,7 @@ final class OpenApiProxyTest extends WebTestCase
     /** Validate a string format before making an upstream request. */
     public function testInvalidDate(): void
     {
-        $path = $this->root.'/mosaic/issues.yaml';
+        $path = $this->root . '/mosaic/issues.yaml';
         file_put_contents($path, str_replace('enum: [open, closed]', 'format: date', file_get_contents($path)));
         $this->client->jsonRequest('POST', '/api/tools/tr_list_issues', ['project' => 'a', 'state' => 'tomorrow']);
         self::assertResponseStatusCodeSame(400);
@@ -113,9 +123,9 @@ final class OpenApiProxyTest extends WebTestCase
     /** A local document revision takes effect immediately, even with manual refresh. */
     public function testSpecificationReload(): void
     {
-        file_put_contents($this->root.'/gateway.yaml', "    discovery: {interval: 0}\n", FILE_APPEND);
+        file_put_contents($this->root . '/gateway.yaml', "    discovery: {interval: 0}\n", FILE_APPEND);
         self::assertSame(2, $this->mcp('list', ['service' => 'tracker'])['total']);
-        $file = $this->root.'/mosaic/issues.yaml';
+        $file = $this->root . '/mosaic/issues.yaml';
         file_put_contents($file, str_replace('list_issues', 'list_projects', file_get_contents($file)));
         self::assertSame('unknown_tool', $this->mcp('help', ['tool' => 'tr_list_issues'])['error']);
         self::assertSame('tr_list_projects', $this->mcp('help', ['tool' => 'tr_list_projects'])['name']);
@@ -128,10 +138,14 @@ final class OpenApiProxyTest extends WebTestCase
     /** The caller cannot select a destination through the spec or a client header. */
     public function testRemoteSpec(): void
     {
-        $file = $this->root.'/gateway.yaml';
+        $file = $this->root . '/gateway.yaml';
         $_SERVER['TRACKER_TEST_SERVICE'] = bin2hex(random_bytes(20));
         try {
-            file_put_contents($file, str_replace('specs: mosaic/issues.yaml', "auth: {type: bearer, credentials: '%env(TRACKER_TEST_SERVICE)%'}", file_get_contents($file)));
+            file_put_contents($file, str_replace(
+                'specs: mosaic/issues.yaml',
+                "auth: {type: bearer, credentials: '%env(TRACKER_TEST_SERVICE)%'}",
+                file_get_contents($file),
+            ));
             $this->http->setResponseFactory($this->response(...));
             self::assertSame('tracker', $this->mcp('list', [])['items'][0]['id']);
             self::assertSame(0, $this->http->getRequestsCount());
@@ -139,7 +153,10 @@ final class OpenApiProxyTest extends WebTestCase
             self::assertSame(['open', 'closed'], $schema['properties']['state']['enum']);
             $this->client->jsonRequest('POST', '/api/tools/tr_list_issues', ['project' => 'abc', 'state' => 'other']);
             self::assertResponseStatusCodeSame(400);
-            $result = $this->mcp('call', ['tool' => 'tr_list_issues', 'arguments' => ['project' => 'abc', 'state' => 'open']]);
+            $result = $this->mcp('call', [
+                'tool' => 'tr_list_issues',
+                'arguments' => ['project' => 'abc', 'state' => 'open'],
+            ]);
             self::assertSame(['item'], $result['result']);
             self::assertSame(2, $this->http->getRequestsCount());
         } finally {
@@ -147,14 +164,18 @@ final class OpenApiProxyTest extends WebTestCase
         }
     }
 
-    /** Model an untrusted JSON document with an unrelated server URL. */
+    /**
+     * Model an untrusted JSON document with an unrelated server URL.
+     *
+     * @param array{headers: list<string>, max_redirects: int, ...} $options
+     */
     private function response(string $method, string $url, array $options): JsonMockResponse
     {
         self::assertSame('GET', $method);
-        self::assertContains('Authorization: Bearer '.$_SERVER['TRACKER_TEST_SERVICE'], $options['headers']);
+        self::assertContains('Authorization: Bearer ' . $_SERVER['TRACKER_TEST_SERVICE'], $options['headers']);
         self::assertSame(0, $options['max_redirects']);
         if ('https://tracker.example.org/v1/openapi.json' === $url) {
-            $spec = \Symfony\Component\Yaml\Yaml::parseFile($this->root.'/mosaic/issues.yaml');
+            $spec = \Symfony\Component\Yaml\Yaml::parseFile($this->root . '/mosaic/issues.yaml');
             $spec['servers'] = [['url' => 'https://other.example.org']];
 
             return new JsonMockResponse($spec);
@@ -164,7 +185,12 @@ final class OpenApiProxyTest extends WebTestCase
         return new JsonMockResponse(['item']);
     }
 
-    /** Invoke a gateway tool via the SDK transport. */
+    /**
+     * Invoke a gateway tool via the SDK transport.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
     private function mcp(string $name, array $arguments): array
     {
         $this->client->jsonRequest('POST', '/mcp', [
@@ -173,6 +199,10 @@ final class OpenApiProxyTest extends WebTestCase
         ]);
         self::assertResponseIsSuccessful();
 
-        return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['result']['structuredContent'];
+        return json_decode(
+            $this->client->getResponse()->getContent(),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        )['result']['structuredContent'];
     }
 }

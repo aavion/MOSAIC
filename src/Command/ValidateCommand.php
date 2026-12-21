@@ -62,7 +62,7 @@ final readonly class ValidateCommand
                 }
             }
         } catch (ToolFailure $error) {
-            throw new InvalidConfiguration($service->openApi->location.': '.$error->getMessage());
+            throw new InvalidConfiguration($service->openApi->location . ': ' . $error->getMessage());
         }
 
         if ($skipped) {

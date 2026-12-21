@@ -45,7 +45,7 @@ final readonly class GatewayController
     {
         try {
             $response = $this->dispatch($request, $operation);
-        } catch (InvalidConfiguration|StorageFailure) {
+        } catch (InvalidConfiguration | StorageFailure) {
             $response = new JsonResponse(['error' => 'invalid_configuration'], 503);
         } catch (ToolFailure $error) {
             $response = new JsonResponse($error->payload(), $error->status);
@@ -72,7 +72,8 @@ final readonly class GatewayController
         if (!$caller) {
             $challenge = 'Bearer realm="MOSAIC"';
             if ($config->security->provider) {
-                $challenge .= ', resource_metadata="'.$config->security->origin.'/.well-known/oauth-protected-resource/mcp", scope="mcp"';
+                $challenge .= ', resource_metadata="' . $config->security->origin
+                    . '/.well-known/oauth-protected-resource/mcp", scope="mcp"';
             }
 
             return new JsonResponse(['error' => 'unauthorized'], 401, ['WWW-Authenticate' => $challenge]);
@@ -86,7 +87,11 @@ final readonly class GatewayController
         return match ($request->attributes->get('_route')) {
             'mcp' => $this->mcp->respond($request, $catalog),
             'spec' => $this->specification($request, $catalog),
-            'direct', 'gateway' => $this->execute($request, $catalog, $operation ?? throw new ToolFailure('not_found', 404)),
+            'direct', 'gateway' => $this->execute(
+                $request,
+                $catalog,
+                $operation ?? throw new ToolFailure('not_found', 404)
+            ),
             default => throw new ToolFailure('not_found', 404),
         };
     }

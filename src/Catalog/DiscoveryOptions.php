@@ -19,7 +19,11 @@ final readonly class DiscoveryOptions
     /** @param array<string, Policy> $selectors Exact names or simple glob patterns. */
     public function __construct(public int $minutes, public bool $shared, private array $selectors)
     {
-        $this->patterns = array_filter($selectors, static fn ($name) => false !== strpbrk((string) $name, '*?'), ARRAY_FILTER_USE_KEY);
+        $this->patterns = array_filter(
+            $selectors,
+            static fn ($name) => false !== strpbrk((string) $name, '*?'),
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /** Reject repeated selectors before any network request. */
@@ -34,7 +38,11 @@ final readonly class DiscoveryOptions
             $selectors[$pattern] = Policy::fromConfig($tool);
         }
 
-        return new self((int) ($node->discovery->interval ?? 60), 'shared' === ($node->discovery->scope ?? 'personal'), $selectors);
+        return new self(
+            (int) ($node->discovery->interval ?? 60),
+            'shared' === ($node->discovery->scope ?? 'personal'),
+            $selectors
+        );
     }
 
     /** Skip the remote request if no selector can disclose any operation. */
@@ -62,7 +70,11 @@ final readonly class DiscoveryOptions
         }
     }
 
-    /** Reject new overlaps before allowing a refresh to replace the last usable snapshot. */
+    /**
+     * Reject new overlaps before allowing a refresh to replace the last usable snapshot.
+     *
+     * @param array<array-key, array{name: string, ...}> $tools
+     */
     public function checkListing(array $tools): void
     {
         if (!$this->patterns || count($this->selectors) < 2) {

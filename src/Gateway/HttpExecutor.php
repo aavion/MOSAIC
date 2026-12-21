@@ -21,18 +21,25 @@ final readonly class HttpExecutor
     ) {
     }
 
-    /** Send validated arguments once and return only a successful JSON response. */
+    /**
+     * Send validated arguments once and return only a successful JSON response.
+     *
+     * @return array{result: mixed}
+     */
     public function execute(Entry $entry, \stdClass $arguments, ?Deadline $deadline = null): array
     {
         $service = $entry->service;
-        $options = ['max_redirects' => 0, 'max_duration' => $deadline?->remaining() ?? 10, 'timeout' => 5, 'buffer' => false];
+        $options = [
+            'max_redirects' => 0, 'max_duration' => $deadline?->remaining() ?? 10,
+            'timeout' => 5, 'buffer' => false,
+        ];
         $options['headers'] = $service->headers();
 
         try {
             $tool = $entry->operation;
             $path = $tool->mapping?->target($tool->path, $arguments) ?? $tool->path;
             $options = array_replace_recursive($options, $this->parameters($tool, $arguments));
-            $response = $this->client->request($tool->method, rtrim($service->server, '/').$path, $options);
+            $response = $this->client->request($tool->method, rtrim($service->server, '/') . $path, $options);
             $status = $response->getStatusCode();
             if ($status < 200 || $status >= 300) {
                 $response->cancel();
@@ -42,12 +49,16 @@ final readonly class HttpExecutor
             $result = '' === $body ? null : json_decode($body, depth: 64, flags: JSON_THROW_ON_ERROR);
 
             return $service->response($result);
-        } catch (ExceptionInterface|\JsonException) {
+        } catch (ExceptionInterface | \JsonException) {
             throw new ToolFailure('upstream_failure', 502);
         }
     }
 
-    /** Declared HTTP tools pass through the full input. Imported operations map each location separately. */
+    /**
+     * Declared HTTP tools pass through the full input. Imported operations map each location separately.
+     *
+     * @return array{query?: array<array-key, mixed>, json?: \stdClass, body?: string, headers?: array<string, string>}
+     */
     private function parameters(Operation $tool, \stdClass $arguments): array
     {
         if (null === $tool->mapping) {

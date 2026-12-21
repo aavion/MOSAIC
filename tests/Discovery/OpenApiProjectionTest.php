@@ -37,11 +37,18 @@ final class OpenApiProjectionTest extends TestCase
         self::assertSame(1, $fields->packed->minItems);
         self::assertSame(0, $fields->body->minItems);
         $args = (object) ['tags' => ['a', 'b'], 'packed' => ['a,b', 'c&d=e+f']];
-        self::assertSame('/search?tags=a&tags=b&packed=a%2Cb,c%26d%3De%2Bf', $tool['mapping']->target('/search', $args));
+        self::assertSame(
+            '/search?tags=a&tags=b&packed=a%2Cb,c%26d%3De%2Bf',
+            $tool['mapping']->target('/search', $args),
+        );
         self::assertSame('/search', $tool['mapping']->target('/search', new \stdClass()));
     }
 
-    /** Reject unsupported wire mappings without dropping constraints or other operations. */
+    /**
+     * Reject unsupported wire mappings without dropping constraints or other operations.
+     *
+     * @param array{schema: array<string, mixed>, in?: string, style?: string} $parameter
+     */
     #[DataProvider('unsupportedParameters')]
     public function testUnsupportedParameter(array $parameter, string $reason): void
     {
@@ -63,7 +70,7 @@ final class OpenApiProjectionTest extends TestCase
         self::assertSame('GET', $tools['list']['method']);
     }
 
-    /** @return iterable<string, array{array, string}> */
+    /** @return iterable<string, array{array{schema: array<string, mixed>, in?: string, style?: string}, string}> */
     public static function unsupportedParameters(): iterable
     {
         $array = ['type' => 'array', 'items' => ['type' => 'string']];
@@ -72,28 +79,36 @@ final class OpenApiProjectionTest extends TestCase
         yield 'unknown style' => [['style' => 'deepObject', 'schema' => $array], 'unsupported_parameter'];
         yield 'empty only' => [['schema' => $array + ['maxItems' => 0]], 'unsupported_upstream_schema'];
         $integer = ['type' => 'integer', 'format' => 'int64'];
-        yield 'unrepresentable interval' => [['schema' => $integer + ['minimum' => 9007199254740992]], 'unsupported_upstream_schema'];
+        yield 'unrepresentable interval' => [
+            ['schema' => $integer + ['minimum' => 9007199254740992]],
+            'unsupported_upstream_schema',
+        ];
         yield 'imprecise bound' => [['schema' => $integer + ['maximum' => 1e30]], 'unsupported_upstream_schema'];
-        yield 'unsupported format' => [['schema' => ['type' => 'integer', 'format' => 'other']], 'unsupported_upstream_schema'];
+        yield 'unsupported format' => [
+            ['schema' => ['type' => 'integer', 'format' => 'other']],
+            'unsupported_upstream_schema',
+        ];
         yield 'invalid URI default' => [['schema' => [
             'type' => 'string', 'format' => 'uri', 'default' => '/relative',
         ]], 'unsupported_upstream_schema'];
         yield 'external branch' => [['schema' => ['allOf' => [['$ref' => 'other.json']]]], 'unsupported_reference'];
-        foreach ([
-            'no branches' => [],
-            'too many branches' => array_fill(0, 17, ['type' => 'string']),
-            'different types' => [['type' => 'integer'], ['type' => 'string']],
-            'competing bounds' => [['type' => 'string', 'minLength' => 4], ['minLength' => 2]],
-            'unsupported constraint' => [['type' => 'string'], ['pattern' => '.*']],
-            'closed branch' => [
-                ['type' => 'object', 'additionalProperties' => false],
-                ['type' => 'object', 'properties' => ['label' => ['type' => 'string']]],
-            ],
-            'competing properties' => [
-                ['type' => 'object', 'properties' => ['label' => ['type' => 'string']]],
-                ['type' => 'object', 'properties' => ['label' => ['type' => 'number']]],
-            ],
-        ] as $description => $branches) {
+        foreach (
+            [
+                'no branches' => [],
+                'too many branches' => array_fill(0, 17, ['type' => 'string']),
+                'different types' => [['type' => 'integer'], ['type' => 'string']],
+                'competing bounds' => [['type' => 'string', 'minLength' => 4], ['minLength' => 2]],
+                'unsupported constraint' => [['type' => 'string'], ['pattern' => '.*']],
+                'closed branch' => [
+                    ['type' => 'object', 'additionalProperties' => false],
+                    ['type' => 'object', 'properties' => ['label' => ['type' => 'string']]],
+                ],
+                'competing properties' => [
+                    ['type' => 'object', 'properties' => ['label' => ['type' => 'string']]],
+                    ['type' => 'object', 'properties' => ['label' => ['type' => 'number']]],
+                ],
+            ] as $description => $branches
+        ) {
             yield $description => [['schema' => ['allOf' => $branches]], 'unsupported_upstream_schema'];
         }
     }

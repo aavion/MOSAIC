@@ -10,7 +10,14 @@ use App\Configuration\AssistantSettings;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 
-/** Ask one model for advice. The assistant has no tool execution or policy mutation capability. */
+/**
+ * Ask one model for advice. The assistant has no tool execution or policy mutation capability.
+ *
+ * @phpstan-import-type Candidate from ToolContext
+ * @phpstan-import-type Contract from ToolContext
+ * @phpstan-import-type Advice from Recommendations
+ * @phpstan-type CatalogData array{tools: list<Contract>, context: string, groups: list<string>, partial: bool}
+ */
 final readonly class Assistant
 {
     private const JSON = JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
@@ -31,7 +38,7 @@ final readonly class Assistant
     {
     }
 
-    /** @return array{answer: string, recommendations: list<array>, partial: bool} */
+    /** @return Advice */
     public function ask(Catalog $catalog, #[\SensitiveParameter] string $question): array
     {
         $policy = $catalog->assistant ?? throw new ToolFailure('unknown_tool', 404);
@@ -55,7 +62,12 @@ final readonly class Assistant
         return Recommendations::validate($content, $data['tools'], $data['partial'], $policy);
     }
 
-    /** @return array{list<array>, bool} Bound the encoded request while projecting one contract at a time. */
+    /**
+     * Bound the encoded request while projecting one contract at a time.
+     *
+     * @param iterable<Candidate> $candidates
+     * @return array{list<Contract>, bool}
+     */
     private static function fit(iterable $candidates, int $remaining, bool $full): array
     {
         $tools = [];
@@ -84,7 +96,11 @@ final readonly class Assistant
         return [array_values($tools), $skipped];
     }
 
-    /** Keep the catalog prefix stable and the question separate for providers that retrieve additional context. */
+    /**
+     * Keep the catalog prefix stable and the question separate for providers that retrieve additional context.
+     *
+     * @param CatalogData $data
+     */
     private static function request(
         #[\SensitiveParameter] AssistantSettings $settings,
         #[\SensitiveParameter] array $data,

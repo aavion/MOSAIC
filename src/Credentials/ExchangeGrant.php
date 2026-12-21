@@ -16,6 +16,7 @@ final class ExchangeGrant extends AbstractGrant
         return 'urn:ietf:params:oauth:grant-type:token-exchange';
     }
 
+    /** @return list<string> */
     protected function getRequiredRequestParameters(): array
     {
         return ['subject_token', 'subject_token_type', 'audience', 'requested_token_type'];

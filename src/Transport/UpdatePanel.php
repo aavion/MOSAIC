@@ -43,7 +43,7 @@ final class UpdatePanel
             htmlspecialchars($update->download, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         );
 
-        return strtr(file_get_contents(__DIR__.'/../../resources/update.html'), [
+        return strtr(file_get_contents(__DIR__ . '/../../resources/update.html'), [
             '{{target}}' => htmlspecialchars($update->version),
             '{{installed}}' => htmlspecialchars(Version::current()),
             '{{download}}' => $link,
@@ -65,7 +65,7 @@ final class UpdatePanel
             }
         }
 
-        return '<pre>'.htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</pre>';
+        return '<pre>' . htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</pre>';
     }
 
     /** Display link and image labels without allowing remote content to add navigation or requests. */
@@ -82,7 +82,7 @@ final class UpdatePanel
             {
                 $label = $childRenderer->renderNodes($node->children());
 
-                return $node instanceof Heading ? new HtmlElement('h'.max(3, $node->getLevel()), [], $label) : $label;
+                return $node instanceof Heading ? new HtmlElement('h' . max(3, $node->getLevel()), [], $label) : $label;
             }
         };
         foreach ([Link::class, Image::class, Heading::class] as $node) {

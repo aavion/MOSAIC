@@ -55,7 +55,10 @@ final readonly class ConfigLoader
         );
     }
 
-    /** @return array<string, Principal> */
+    /**
+     * @param list<\stdClass> $nodes
+     * @return array<string, Principal>
+     */
     private function accounts(array $nodes): array
     {
         $accounts = $ids = [];
@@ -74,7 +77,11 @@ final readonly class ConfigLoader
         return $accounts;
     }
 
-    /** Group published tools before checking IDs and prefixes against configured connections. */
+    /**
+     * Group published tools before checking IDs and prefixes against configured connections.
+     *
+     * @return iterable<\stdClass>
+     */
     private function services(\stdClass $root): iterable
     {
         yield from $root->connections;
@@ -84,7 +91,7 @@ final readonly class ConfigLoader
         }
         foreach ($published as $prefix => $tools) {
             yield (object) [
-                'id' => 'root-'.$prefix,
+                'id' => 'root-' . $prefix,
                 'name' => "Published tools ($prefix)",
                 'prefix' => (string) $prefix,
                 'type' => 'virtual',
@@ -99,14 +106,22 @@ final readonly class ConfigLoader
     {
         if ('virtual' === $node->type) {
             return new Connection(
-                $node->id, $node->name, $node->prefix, null, Policy::fromConfig($node),
-                $this->declaredTools($node), null, published: $node->published ?? false,
+                $node->id,
+                $node->name,
+                $node->prefix,
+                null,
+                Policy::fromConfig($node),
+                $this->declaredTools($node),
+                null,
+                published: $node->published ?? false,
             );
         }
         if (!filter_var($node->server, FILTER_VALIDATE_URL)) {
             throw new InvalidConfiguration("Invalid server for $node->id.");
         }
-        $auth = isset($node->auth) ? CredentialPlan::fromConfig($node, $security, $this->vault?->configured() ?? false) : null;
+        $auth = isset($node->auth)
+            ? CredentialPlan::fromConfig($node, $security, $this->vault?->configured() ?? false)
+            : null;
         $token = isset($node->auth->credentials) ? Environment::secret($node->auth->credentials) : null;
         if (null !== $token) {
             try {
@@ -118,8 +133,14 @@ final readonly class ConfigLoader
         $discovery = 'http' === $node->type ? null : DiscoveryOptions::fromConfig($node);
 
         return new Connection(
-            $node->id, $node->name, $node->prefix, $node->server, Policy::fromConfig($node),
-            $discovery ? [] : $this->declaredTools($node), $token, $discovery,
+            $node->id,
+            $node->name,
+            $node->prefix,
+            $node->server,
+            Policy::fromConfig($node),
+            $discovery ? [] : $this->declaredTools($node),
+            $token,
+            $discovery,
             'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null,
             auth: $auth,
         );
@@ -130,14 +151,19 @@ final readonly class ConfigLoader
     {
         $tools = [];
         foreach ($node->tools as $tool) {
-            $name = $node->prefix.'_'.$tool->name;
+            $name = $node->prefix . '_' . $tool->name;
             if (isset($tools[$name])) {
                 throw new InvalidConfiguration("Duplicate tool $name.");
             }
             $schema = $tool->inputSchema ?? (object) ['type' => 'object', 'additionalProperties' => false];
             $tools[$name] = new Operation(
-                $name, $tool->description, (array) $schema, Policy::fromConfig($tool),
-                $tool->name, $tool->method ?? null, $tool->path ?? null,
+                $name,
+                $tool->description,
+                (array) $schema,
+                Policy::fromConfig($tool),
+                $tool->name,
+                $tool->method ?? null,
+                $tool->path ?? null,
                 workflow: isset($tool->steps) ? WorkflowCompiler::compile($tool) : null,
             );
         }

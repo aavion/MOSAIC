@@ -48,14 +48,21 @@ final readonly class AuthorizationController
     {
         try {
             $response = $this->process($request);
-        } catch (OAuthFailure|IdentityFailure) {
+        } catch (OAuthFailure | IdentityFailure) {
             $response = $this->error('Authorization failed', 'Start a new sign-in from your client.', 400);
-        } catch (StorageFailure|InvalidConfiguration) {
+        } catch (StorageFailure | InvalidConfiguration) {
             $response = $this->error('Authorization unavailable', 'Please try again later.', 503);
         }
         $response->headers->set('Cache-Control', 'private, no-store');
-        $response->headers->set('Content-Security-Policy', "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'");
-        $response->headers->set('Referrer-Policy', 'authorize' === $request->attributes->get('_route') ? 'origin' : 'no-referrer');
+        $response->headers->set(
+            'Content-Security-Policy',
+            "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; "
+            . "frame-ancestors 'none'; base-uri 'none'"
+        );
+        $response->headers->set(
+            'Referrer-Policy',
+            'authorize' === $request->attributes->get('_route') ? 'origin' : 'no-referrer'
+        );
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
@@ -91,7 +98,11 @@ final readonly class AuthorizationController
         };
     }
 
-    /** Client names and URIs are untrusted registration data. Escape both as text. */
+    /**
+     * Client names and URIs are untrusted registration data. Escape both as text.
+     *
+     * @param array<string, string> $query
+     */
     private function authorize(array $query, GatewayConfig $config): Response
     {
         $settings = $config->security;
@@ -109,7 +120,11 @@ final readonly class AuthorizationController
         return $response;
     }
 
-    /** LDAP authenticates inline. A remote provider receives a fresh state only after approval. */
+    /**
+     * LDAP authenticates inline. A remote provider receives a fresh state only after approval.
+     *
+     * @param array<string, string> $form
+     */
     private function consent(Request $request, #[\SensitiveParameter] array $form, GatewayConfig $config): Response
     {
         $settings = $config->security;
@@ -118,7 +133,10 @@ final readonly class AuthorizationController
         }
         $query = $this->flow->consume($request, BrowserFlow::CONSENT, $form['csrf'] ?? '', $settings);
         if ('allow' !== ($form['decision'] ?? null)) {
-            return new RedirectResponse($this->server->complete($query, $settings->resource(), '', false, $settings->origin), 303);
+            return new RedirectResponse(
+                $this->server->complete($query, $settings->resource(), '', false, $settings->origin),
+                303
+            );
         }
         $this->server->validate($query, $settings->resource());
         if ('ldap' === $settings->provider['type']) {
@@ -128,7 +146,7 @@ final readonly class AuthorizationController
         }
 
         $state = bin2hex(random_bytes(32));
-        $login = $this->providers->begin($settings->provider, $settings->origin.'/oauth/callback', $state);
+        $login = $this->providers->begin($settings->provider, $settings->origin . '/oauth/callback', $state);
         $response = new RedirectResponse($login['url'], 303);
         $response->headers->setCookie($this->flow->start(BrowserFlow::CALLBACK, $state, $settings, [
             'query' => $query, 'context' => $login['context'],
@@ -137,20 +155,37 @@ final readonly class AuthorizationController
         return $response;
     }
 
-    /** Consume state before code exchange so a failed callback cannot be replayed. */
+    /**
+     * Consume state before code exchange so a failed callback cannot be replayed.
+     *
+     * @param array<string, string> $params
+     */
     private function callback(Request $request, #[\SensitiveParameter] array $params, GatewayConfig $config): Response
     {
         $settings = $config->security;
         $flow = $this->flow->consume($request, BrowserFlow::CALLBACK, $params['state'] ?? '', $settings);
-        if (isset($params['error']) || !isset($params['code']) || (isset($params['iss']) && $params['iss'] !== $settings->provider['issuer'])) {
+        if (
+            isset($params['error'])
+            || !isset($params['code'])
+            || (isset($params['iss']) && $params['iss'] !== $settings->provider['issuer'])
+        ) {
             throw new OAuthFailure('invalid_request');
         }
-        $user = $this->providers->finish($settings->provider, $settings->origin.'/oauth/callback', $params['code'], $flow['context']);
+        $user = $this->providers->finish(
+            $settings->provider,
+            $settings->origin . '/oauth/callback',
+            $params['code'],
+            $flow['context'],
+        );
 
         return $this->approve($config, $flow['query'], $user);
     }
 
-    /** The browser can confirm later credential changes. Only the registered client receives a code. */
+    /**
+     * The browser can confirm later credential changes. Only the registered client receives a code.
+     *
+     * @param array<string, string> $query
+     */
     private function approve(GatewayConfig $config, array $query, #[\SensitiveParameter] Principal $principal): Response
     {
         $id = $this->sessions->open($principal, $config);

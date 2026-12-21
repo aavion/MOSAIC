@@ -30,19 +30,20 @@ final class AuthorizationTest extends WebTestCase
     private MockClock $clock;
     private MockHttpClient $upstream;
     private string $directory;
+    /** @var array{client_id: string, resource: string} */
     private array $grant;
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $files = new Filesystem();
-        $files->copy(__DIR__.'/../../docs/examples/oidc.yaml', $this->directory.'/gateway.yaml');
-        $files->copy(__DIR__.'/../../docs/examples/weather.yaml', $this->directory.'/mosaic/weather.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/oidc.yaml', $this->directory . '/gateway.yaml');
+        $files->copy(__DIR__ . '/../../docs/examples/weather.yaml', $this->directory . '/mosaic/weather.yaml');
         $_SERVER['MOSAIC_IDP_SECRET'] = 'client-test-only';
-        $this->client = self::createClient([], ['REMOTE_ADDR' => '2001:db8::'.bin2hex(random_bytes(2))]);
+        $this->client = self::createClient([], ['REMOTE_ADDR' => '2001:db8::' . bin2hex(random_bytes(2))]);
         $this->client->disableReboot();
         $this->clock = new MockClock();
-        $vault = new Vault($this->directory.'/data', base64_encode(random_bytes(32)), $this->clock);
+        $vault = new Vault($this->directory . '/data', base64_encode(random_bytes(32)), $this->clock);
         $yaml = new YamlFiles($this->directory, new ArrayAdapter());
         $loader = new ConfigLoader($yaml, 'gateway.yaml', $vault, defaultUri: self::BASE);
         self::getContainer()->set('clock', $this->clock);
@@ -65,29 +66,39 @@ final class AuthorizationTest extends WebTestCase
     public function testDeploymentOrigin(): void
     {
         $path = '/.well-known/oauth-authorization-server';
-        $this->client->request('GET', 'https://gateway.example.org'.$path);
+        $this->client->request('GET', 'https://gateway.example.org' . $path);
         self::assertResponseStatusCodeSame(404);
-        $this->client->request('GET', self::BASE.$path);
+        $this->client->request('GET', self::BASE . $path);
         self::assertResponseIsSuccessful();
         $metadata = json_decode($this->response()->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(self::BASE, $metadata['issuer']);
-        self::assertSame(self::BASE.'/oauth/authorize', $metadata['authorization_endpoint']);
+        self::assertSame(self::BASE . '/oauth/authorize', $metadata['authorization_endpoint']);
     }
 
-    /** Browser consent precedes IdP login. Only the exact registered redirect receives a gateway code. */
+    /**
+     * Browser consent precedes IdP login. Only the exact registered redirect receives a gateway code.
+     *
+     * @return array{access_token: string, refresh_token: string, ...}
+     */
     private function login(bool $dedicated = true): array
     {
-        $this->client->jsonRequest('POST', self::BASE.'/mcp', []);
+        $this->client->jsonRequest('POST', self::BASE . '/mcp', []);
         self::assertResponseStatusCodeSame(401);
-        self::assertStringContainsString('/.well-known/oauth-protected-resource/mcp', $this->response()->headers->get('WWW-Authenticate'));
+        self::assertStringContainsString(
+            '/.well-known/oauth-protected-resource/mcp',
+            $this->response()->headers->get('WWW-Authenticate'),
+        );
         $csrf = $this->consent();
         $this->post('/oauth/consent', ['decision' => 'allow', 'csrf' => $csrf], 303);
         $login = $this->redirect('https://id.example.org/authorize');
         self::assertSame('S256', $login['code_challenge_method']);
-        self::assertSame(self::BASE.'/oauth/callback', $login['redirect_uri']);
+        self::assertSame(self::BASE . '/oauth/callback', $login['redirect_uri']);
         self::assertNotSame('client-state', $login['state']);
         $this->provider->authorize($login['nonce'], $dedicated);
-        $callback = self::BASE.'/oauth/callback?'.http_build_query(['state' => $login['state'], 'code' => 'idp-code']);
+        $callback = self::BASE . '/oauth/callback?' . http_build_query([
+            'state' => $login['state'],
+            'code' => 'idp-code',
+        ]);
         $this->client->request('GET', $callback);
         self::assertResponseStatusCodeSame(303);
         $params = $this->redirect(self::REDIRECT);
@@ -107,18 +118,26 @@ final class AuthorizationTest extends WebTestCase
     {
         $pair = $this->login(false);
         $this->provider->unsupportedExchange();
-        $headers = ['HTTP_AUTHORIZATION' => 'Bearer '.$pair['access_token']];
-        $this->client->jsonRequest('POST', self::BASE.'/mcp', [
+        $headers = ['HTTP_AUTHORIZATION' => 'Bearer ' . $pair['access_token']];
+        $this->client->jsonRequest('POST', self::BASE . '/mcp', [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
-            'params' => ['name' => 'call', 'arguments' => ['tool' => 'wt_forecast', 'arguments' => ['city' => 'Berlin']]],
+            'params' => [
+                'name' => 'call',
+                'arguments' => ['tool' => 'wt_forecast', 'arguments' => ['city' => 'Berlin']],
+            ],
         ], $headers);
         $failure = json_decode($this->response()->getContent(), true)['result'];
         self::assertTrue($failure['isError']);
         self::assertSame('credentials_required', $failure['structuredContent']['error']);
         self::assertStringContainsString('credential_start', $failure['content'][0]['text']);
-        $this->client->jsonRequest('POST', self::BASE.'/api/user', ['action' => 'credential_start', 'service' => 'weather'], $headers);
+        $this->client->jsonRequest(
+            'POST',
+            self::BASE . '/api/user',
+            ['action' => 'credential_start', 'service' => 'weather'],
+            $headers,
+        );
         $grant = json_decode($this->response()->getContent(), true);
-        self::assertSame(self::BASE.'/credentials', $grant['url']);
+        self::assertSame(self::BASE . '/credentials', $grant['url']);
         $this->client->request('GET', $grant['url']);
         self::assertSame(1, preg_match('/name="csrf" value="([a-f0-9]+)"/', $this->response()->getContent(), $fields));
         $this->client->request('POST', $grant['url'], [
@@ -137,10 +156,10 @@ final class AuthorizationTest extends WebTestCase
     public function testFullFlow(): void
     {
         $pair = $this->login();
-        $this->client->jsonRequest('POST', self::BASE.'/mcp', [
+        $this->client->jsonRequest('POST', self::BASE . '/mcp', [
             'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
             'params' => ['name' => 'status', 'arguments' => (object) []],
-        ], ['HTTP_AUTHORIZATION' => 'Bearer '.$pair['access_token']]);
+        ], ['HTTP_AUTHORIZATION' => 'Bearer ' . $pair['access_token']]);
         self::assertResponseIsSuccessful();
         $status = json_decode($this->response()->getContent(), true)['result']['structuredContent'];
         self::assertSame('alex', $status['username']);
@@ -155,7 +174,10 @@ final class AuthorizationTest extends WebTestCase
         self::assertStringNotContainsString('secret', $this->response()->getContent());
         self::assertSame(2, $this->upstream->getRequestsCount());
         self::assertCount(0, $this->provider->responses);
-        $next = $this->post('/oauth/token', $this->grant + ['grant_type' => 'refresh_token', 'refresh_token' => $pair['refresh_token']]);
+        $next = $this->post('/oauth/token', $this->grant + [
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $pair['refresh_token'],
+        ]);
         self::assertNotSame($pair['refresh_token'], $next['refresh_token']);
         $this->call($pair, 401);
         $this->provider->revokeGroup();
@@ -183,17 +205,22 @@ final class AuthorizationTest extends WebTestCase
     /** Register a new public client and inspect the escaped consent page before third-party requests. */
     private function consent(): string
     {
-        $this->client->jsonRequest('POST', self::BASE.'/oauth/register', [
-            'client_name' => 'Tools & Tasks', 'redirect_uris' => [self::REDIRECT], 'token_endpoint_auth_method' => 'none',
+        $this->client->jsonRequest('POST', self::BASE . '/oauth/register', [
+            'client_name' => 'Tools & Tasks',
+            'redirect_uris' => [self::REDIRECT],
+            'token_endpoint_auth_method' => 'none',
         ]);
         self::assertResponseStatusCodeSame(201);
-        $this->grant = ['client_id' => json_decode($this->response()->getContent(), true)['client_id'], 'resource' => self::BASE.'/mcp'];
+        $this->grant = [
+            'client_id' => json_decode($this->response()->getContent(), true)['client_id'],
+            'resource' => self::BASE . '/mcp',
+        ];
         $query = $this->grant + [
             'redirect_uri' => self::REDIRECT, 'response_type' => 'code', 'state' => 'client-state', 'scope' => 'mcp',
             'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', self::VERIFIER, true)), '+/', '-_'), '='),
             'code_challenge_method' => 'S256',
         ];
-        $this->client->request('GET', self::BASE.'/oauth/authorize?'.http_build_query($query));
+        $this->client->request('GET', self::BASE . '/oauth/authorize?' . http_build_query($query));
         self::assertResponseIsSuccessful();
         BrowserPage::assertLayout($this->client);
         self::assertCount(1, $this->provider->responses);
@@ -203,19 +230,28 @@ final class AuthorizationTest extends WebTestCase
         return $matches[1];
     }
 
-    /** Send an authenticated operation without setting a default Authorization header for the browser. */
+    /**
+     * Send an authenticated operation without setting a default Authorization header for the browser.
+     *
+     * @param array{access_token: string, ...} $pair
+     */
     private function call(array $pair, int $status): void
     {
-        $this->client->jsonRequest('POST', self::BASE.'/api/tools/wt_forecast', ['city' => 'Berlin'], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.$pair['access_token'],
+        $this->client->jsonRequest('POST', self::BASE . '/api/tools/wt_forecast', ['city' => 'Berlin'], [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $pair['access_token'],
         ]);
         self::assertResponseStatusCodeSame($status);
     }
 
-    /** Submit the raw form so duplicate detection and origin checks run as on the wire. */
+    /**
+     * Submit the raw form so duplicate detection and origin checks run as on the wire.
+     *
+     * @param array<string, string> $fields
+     * @return ($path is '/oauth/token' ? array{access_token: string, refresh_token: string, ...} : array{})
+     */
     private function post(string $path, array $fields, int $status = 200): array
     {
-        $this->client->request('POST', self::BASE.$path, server: [
+        $this->client->request('POST', self::BASE . $path, server: [
             'CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_ORIGIN' => self::BASE,
         ], content: http_build_query($fields));
         self::assertResponseStatusCodeSame($status);
@@ -223,7 +259,11 @@ final class AuthorizationTest extends WebTestCase
         return json_decode($this->response()->getContent(), true) ?? [];
     }
 
-    /** Check the full redirect target independently of the generated parameters. */
+    /**
+     * Check the full redirect target independently of the generated parameters.
+     *
+     * @return array<string, string>
+     */
     private function redirect(string $target): array
     {
         [$uri, $query] = explode('?', $this->response()->headers->get('Location'), 2);

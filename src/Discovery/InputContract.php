@@ -25,12 +25,18 @@ final readonly class InputContract
 
     public function __construct()
     {
-        $schema = json_decode(file_get_contents(__DIR__.'/../../resources/mosaic.schema.json'), flags: JSON_THROW_ON_ERROR);
+        $schema = json_decode(
+            file_get_contents(__DIR__ . '/../../resources/mosaic.schema.json'),
+            flags: JSON_THROW_ON_ERROR
+        );
         $this->contract = (object) ['$defs' => $schema->{'$defs'}, '$ref' => '#/$defs/input'];
         $this->validator = new CompliantValidator();
     }
 
-    /** @throws ToolFailure if any field cannot be validated without losing a constraint */
+    /**
+     * @param array<string, mixed> $schema
+     * @throws ToolFailure if any field cannot be validated without losing a constraint
+     */
     public function validate(array $schema): void
     {
         try {
@@ -43,7 +49,7 @@ final readonly class InputContract
                 throw new ToolFailure('unsupported_upstream_schema', 503);
             }
             $this->checkConstraints($input);
-        } catch (\JsonException|SchemaException) {
+        } catch (\JsonException | SchemaException) {
             throw new ToolFailure('unsupported_upstream_schema', 503);
         }
     }
@@ -73,8 +79,10 @@ final readonly class InputContract
         if (count($required) > ($object->maxProperties ?? PHP_INT_MAX)) {
             throw new ToolFailure('unsupported_upstream_schema', 503);
         }
-        if (false === ($object->additionalProperties ?? true)
-            && (array_diff($required, array_keys($fields)) || count($fields) < ($object->minProperties ?? 0))) {
+        if (
+            false === ($object->additionalProperties ?? true)
+            && (array_diff($required, array_keys($fields)) || count($fields) < ($object->minProperties ?? 0))
+        ) {
             throw new ToolFailure('unsupported_upstream_schema', 503);
         }
         foreach ($fields as $field) {

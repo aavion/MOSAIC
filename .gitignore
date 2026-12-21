@@ -19,3 +19,16 @@
 # Local gateway settings and operator-generated inventories
 /config/mosaic.local.yaml
 /config/mosaic/
+
+###> phpstan/phpstan ###
+phpstan.neon
+###< phpstan/phpstan ###
+
+###> squizlabs/php_codesniffer ###
+/.phpcs-cache
+/phpcs.xml
+###< squizlabs/php_codesniffer ###
+
+# Local quality reports
+/phpcs.log
+/phpstan.log

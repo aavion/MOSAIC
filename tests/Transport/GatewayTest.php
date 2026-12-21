@@ -27,12 +27,12 @@ final class GatewayTest extends WebTestCase
         $_SERVER['TEST_WEATHER_TOKEN'] = 'fixture-token';
 
         $this->client = self::createClient([], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.str_repeat('a', 40),
-            'REMOTE_ADDR' => '192.0.2.'.random_int(1, 254),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . str_repeat('a', 40),
+            'REMOTE_ADDR' => '192.0.2.' . random_int(1, 254),
             'HTTP_ACCEPT' => 'application/json, text/event-stream',
         ]);
         $this->client->disableReboot();
-        $files = new YamlFiles(__DIR__.'/../Fixtures', new ArrayAdapter());
+        $files = new YamlFiles(__DIR__ . '/../Fixtures', new ArrayAdapter());
         self::getContainer()->set(ConfigLoader::class, new ConfigLoader($files, 'gateway.yaml'));
         $this->upstream = new MockHttpClient(new JsonMockResponse(['temperature' => 12]));
         self::getContainer()->set('mosaic.upstream_client', $this->upstream);
@@ -110,13 +110,22 @@ final class GatewayTest extends WebTestCase
         self::assertArrayHasKey('/api/tools/wt_forecast', $spec['paths']);
         self::assertSame(3, $this->tool('list', ['service' => 'weather'])['total']);
 
-        foreach (['wt_pending' => 403, 'wt_forbidden' => 404, 'wt_secret' => 404, 'wt_unknown' => 404] as $name => $status) {
-            $this->client->request('POST', '/api/tools/'.$name, server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+        $denied = ['wt_pending' => 403, 'wt_forbidden' => 404, 'wt_secret' => 404, 'wt_unknown' => 404];
+        foreach ($denied as $name => $status) {
+            $this->client->request(
+                'POST',
+                '/api/tools/' . $name,
+                server: ['CONTENT_TYPE' => 'application/json'],
+                content: '{}',
+            );
             self::assertResponseStatusCodeSame($status);
-            $rpc = $this->rpc('tools/call', ['name' => 'call', 'arguments' => ['tool' => $name, 'arguments' => (object) []]]);
+            $rpc = $this->rpc('tools/call', [
+                'name' => 'call',
+                'arguments' => ['tool' => $name, 'arguments' => (object) []],
+            ]);
             self::assertTrue($rpc['result']['isError']);
         }
-        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer '.str_repeat('b', 40));
+        $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . str_repeat('b', 40));
         self::assertSame([], $this->tool('list')['items']);
         $this->client->jsonRequest('POST', '/api/tools/wt_forecast', ['city' => 'Berlin']);
         self::assertResponseStatusCodeSame(404);
@@ -152,7 +161,12 @@ final class GatewayTest extends WebTestCase
 
             return new JsonMockResponse(['reason' => 'private'], ['http_code' => 403]);
         });
-        $this->client->request('POST', '/api/tools/wt_create', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+        $this->client->request(
+            'POST',
+            '/api/tools/wt_create',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: '{}',
+        );
         self::assertResponseStatusCodeSame(502);
         self::assertSame('{"error":"upstream_rejected"}', $this->client->getResponse()->getContent());
         self::assertSame(1, $this->upstream->getRequestsCount());
@@ -192,7 +206,12 @@ final class GatewayTest extends WebTestCase
         self::assertResponseStatusCodeSame(503);
     }
 
-    /** Send a single handshake-era JSON-RPC request. */
+    /**
+     * Send a single handshake-era JSON-RPC request.
+     *
+     * @param array<string, mixed> $params
+     * @return array{result?: array<string, mixed>, error?: array{code: int, ...}, ...}
+     */
     private function rpc(string $method, array $params = []): array
     {
         $this->client->jsonRequest('POST', '/mcp', [
@@ -203,7 +222,12 @@ final class GatewayTest extends WebTestCase
         return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    /** Require a successful structured result from one of the five gateway tools. */
+    /**
+     * Require a successful structured result from one of the five gateway tools.
+     *
+     * @param array<string, mixed> $args
+     * @return array<string, mixed>
+     */
     private function tool(string $name, array $args = []): array
     {
         $rpc = $this->rpc('tools/call', ['name' => $name, 'arguments' => (object) $args]);

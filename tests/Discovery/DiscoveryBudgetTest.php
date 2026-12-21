@@ -88,7 +88,11 @@ final class DiscoveryBudgetTest extends TestCase
         $outer = new Deadline($clock);
         $clock->sleep(29.9995);
         $http = new MockHttpClient(new MockResponse(self::SPEC));
-        $catalog = new Catalog(new Principal('alex', 'alex', []), $this->config('one'), $this->discovery($http, $clock));
+        $catalog = new Catalog(
+            new Principal('alex', 'alex', []),
+            $this->config('one'),
+            $this->discovery($http, $clock),
+        );
         self::assertSame([], iterator_to_array($catalog->entries(deadline: $outer)));
         self::assertSame(['one' => 'discovery_timeout'], $catalog->failures());
         self::assertSame(0, $http->getRequestsCount());
@@ -122,7 +126,16 @@ final class DiscoveryBudgetTest extends TestCase
             $limits[] = $options['max_duration'];
             $clock->sleep(0.25);
         };
-        $git = new Connection('git', 'Git', 'gh', 'https://git.example.org/mcp', new Policy(), [], null, new DiscoveryOptions(1, false, []));
+        $git = new Connection(
+            'git',
+            'Git',
+            'gh',
+            'https://git.example.org/mcp',
+            new Policy(),
+            [],
+            null,
+            new DiscoveryOptions(1, false, []),
+        );
         $remote = new McpUpstream($upstream->client());
         $remote->discover($git, $deadline);
         self::assertSame([1.0, 0.75, 0.5, 0.25], $limits);
@@ -141,8 +154,17 @@ final class DiscoveryBudgetTest extends TestCase
         $services = [];
         foreach ($ids as $id) {
             $source = 'file' === $id ? new OpenApiSource('test.yaml', self::SPEC) : new OpenApiSource('/spec');
-            $services[$id] = new Connection($id, $id, $id, "https://$id.example.org", new Policy(), [], null,
-                new DiscoveryOptions(1, false, []), $source);
+            $services[$id] = new Connection(
+                $id,
+                $id,
+                $id,
+                "https://$id.example.org",
+                new Policy(),
+                [],
+                null,
+                new DiscoveryOptions(1, false, []),
+                $source
+            );
         }
 
         return new GatewayConfig([], $services, Decision::Permit, [], discoveryTimeout: 1);
@@ -151,7 +173,12 @@ final class DiscoveryBudgetTest extends TestCase
     /** Each test starts with a cold cache shared across its service requests. */
     private function discovery(MockHttpClient $http, MockClock $clock): Discovery
     {
-        return new Discovery(new McpUpstream($http), new OpenApiUpstream($http), new ArrayAdapter(),
-            new LockFactory(new InMemoryStore()), $clock);
+        return new Discovery(
+            new McpUpstream($http),
+            new OpenApiUpstream($http),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $clock
+        );
     }
 }

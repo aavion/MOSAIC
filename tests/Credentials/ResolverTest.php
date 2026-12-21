@@ -37,7 +37,7 @@ final class ResolverTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $vault = new Vault($this->directory, base64_encode(random_bytes(32)));
         $personal = new PersonalTokens($vault, new MockClock());
         $this->http = new MockHandler();
@@ -64,16 +64,38 @@ final class ResolverTest extends TestCase
     /** Give each plan the same static account so accidental privilege fallback is observable. */
     private function target(CredentialPlan $plan): Connection
     {
-        return new Connection('weather', 'Weather', 'wt', 'https://weather.example.org', new Policy(), [], 'service-token', auth: $plan);
+        return new Connection(
+            'weather',
+            'Weather',
+            'wt',
+            'https://weather.example.org',
+            new Policy(),
+            [],
+            'service-token',
+            auth: $plan
+        );
     }
 
     /** A dedicated credential wins. A local caller without one skips exchange and has no access to Alex's data. */
     public function testOrder(): void
     {
-        $caller = new Principal('123', 'alex', [], 'https://id.example.org', ['weather_key' => 'dedicated'], 'provider-subject');
-        self::assertSame(['Authorization' => 'Bearer dedicated'], $this->resolver->resolve($this->service, $caller, $this->settings)->headers());
+        $caller = new Principal(
+            '123',
+            'alex',
+            [],
+            'https://id.example.org',
+            ['weather_key' => 'dedicated'],
+            'provider-subject'
+        );
+        self::assertSame(
+            ['Authorization' => 'Bearer dedicated'],
+            $this->resolver->resolve($this->service, $caller, $this->settings)->headers()
+        );
         $local = new Principal('123', 'alex', []);
-        self::assertSame('service-token', $this->resolver->resolve($this->service, $local, $this->settings)->credential);
+        self::assertSame(
+            'service-token',
+            $this->resolver->resolve($this->service, $local, $this->settings)->credential
+        );
         self::assertNull($this->http->getLastRequest());
     }
 
@@ -88,7 +110,11 @@ final class ResolverTest extends TestCase
     /** Inspect the exact grant sent over HTTPS and the token that reaches the service. */
     public function testExchange(): void
     {
-        $this->respond(200, ['access_token' => 'weather-only', 'issued_token_type' => ExchangeGrant::ACCESS, 'token_type' => 'Bearer']);
+        $this->respond(200, [
+            'access_token' => 'weather-only',
+            'issued_token_type' => ExchangeGrant::ACCESS,
+            'token_type' => 'Bearer'
+        ]);
         $target = $this->resolver->resolve($this->service, $this->caller, $this->settings);
         self::assertSame(['Authorization' => 'Bearer weather-only'], $target->headers());
         $request = $this->http->getLastRequest();
@@ -107,10 +133,17 @@ final class ResolverTest extends TestCase
     public function testUnsupported(): void
     {
         $this->respond(400, ['error' => 'unsupported_grant_type']);
-        self::assertSame('personal-token', $this->resolver->resolve($this->service, $this->caller, $this->settings)->credential);
+        self::assertSame(
+            'personal-token',
+            $this->resolver->resolve($this->service, $this->caller, $this->settings)->credential
+        );
     }
 
-    /** Fail closed on denials, temporary failures, redirects, malformed responses and token reflection. */
+    /**
+     * Fail closed on denials, temporary failures, redirects, malformed responses and token reflection.
+     *
+     * @return iterable<array{int, array<string, string>}>
+     */
     public static function refusals(): iterable
     {
         yield [400, ['error' => 'invalid_target']];
@@ -120,10 +153,18 @@ final class ResolverTest extends TestCase
         yield [302, []];
         yield [200, ['error' => 'unsupported_grant_type']];
         yield [200, ['access_token' => 'missing-type']];
-        yield [200, ['access_token' => 'provider-subject', 'token_type' => 'bearer', 'issued_token_type' => ExchangeGrant::ACCESS]];
+        yield [200, [
+            'access_token' => 'provider-subject',
+            'token_type' => 'bearer',
+            'issued_token_type' => ExchangeGrant::ACCESS
+        ]];
     }
 
-    /** No second request can follow a refusal, even with working personal and shared alternatives. */
+    /**
+     * No second request can follow a refusal, even with working personal and shared alternatives.
+     *
+     * @param array<string, string> $response
+     */
     #[DataProvider('refusals')]
     public function testRefusal(int $status, array $response): void
     {
@@ -145,7 +186,11 @@ final class ResolverTest extends TestCase
         $resolver->resolve($this->service, $this->caller, $this->settings);
     }
 
-    /** Return a single OAuth response without contacting a remote endpoint. */
+    /**
+     * Return a single OAuth response without contacting a remote endpoint.
+     *
+     * @param array<string, string> $fields
+     */
     private function respond(int $status, array $fields): void
     {
         $this->http->append(new Response($status, ['Content-Type' => 'application/json'], json_encode($fields)));
@@ -155,9 +200,15 @@ final class ResolverTest extends TestCase
     public function testHeaders(): void
     {
         self::assertSame(['Authorization' => 'Token secret'], (new CredentialPlan('token', []))->headers('secret'));
-        self::assertSame(['X-Weather' => 'custom-value'], (new CredentialPlan('custom', [], 'X-Weather'))->headers('custom-value'));
+        self::assertSame(
+            ['X-Weather' => 'custom-value'],
+            (new CredentialPlan('custom', [], 'X-Weather'))->headers('custom-value')
+        );
         $basic = $this->target(new CredentialPlan('basic', []))->resolved('alex%40example.org:p%40ss%3Aword');
-        self::assertSame(['Authorization' => 'Basic '.base64_encode('alex@example.org:p@ss:word')], $basic->headers());
+        self::assertSame(
+            ['Authorization' => 'Basic ' . base64_encode('alex@example.org:p@ss:word')],
+            $basic->headers()
+        );
         $this->expectExceptionMessage('unsafe_response');
         $basic->response(['message' => 'Echoed p@ss:word']);
     }

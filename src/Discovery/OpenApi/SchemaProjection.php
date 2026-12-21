@@ -12,8 +12,10 @@ final class SchemaProjection
     /** Never extend a closed branch or discard a competing constraint while flattening allOf. */
     public static function intersect(\stdClass $target, \stdClass $branch): void
     {
-        if ((false === ($target->additionalProperties ?? true) && isset($branch->properties))
-            || (false === ($branch->additionalProperties ?? true) && isset($target->properties))) {
+        if (
+            (false === ($target->additionalProperties ?? true) && isset($branch->properties))
+            || (false === ($branch->additionalProperties ?? true) && isset($target->properties))
+        ) {
             throw new ToolFailure('unsupported_upstream_schema', 503);
         }
         foreach (get_object_vars($branch) as $keyword => $value) {

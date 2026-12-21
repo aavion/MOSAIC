@@ -21,12 +21,12 @@ final class ConfigLoaderTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $files = new Filesystem();
-        $files->mkdir($this->directory.'/mosaic');
-        $examples = __DIR__.'/../../docs/examples/';
-        $files->copy($examples.'mosaic.yaml', $this->directory.'/mosaic.yaml');
-        $files->copy($examples.'weather.yaml', $this->directory.'/mosaic/weather.yaml');
+        $files->mkdir($this->directory . '/mosaic');
+        $examples = __DIR__ . '/../../docs/examples/';
+        $files->copy($examples . 'mosaic.yaml', $this->directory . '/mosaic.yaml');
+        $files->copy($examples . 'weather.yaml', $this->directory . '/mosaic/weather.yaml');
         $this->cache = new ArrayAdapter();
         $this->loader = new ConfigLoader(new YamlFiles($this->directory, $this->cache), 'mosaic.yaml');
         $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
@@ -42,9 +42,9 @@ final class ConfigLoaderTest extends TestCase
     public function testAuthenticationAndRotation(): void
     {
         $config = $this->loader->load();
-        $header = 'Bearer '.str_repeat('a', 40);
+        $header = 'Bearer ' . str_repeat('a', 40);
         self::assertSame('alex', $config->authenticate($header)?->username);
-        self::assertNull($config->authenticate('Basic '.str_repeat('a', 40)));
+        self::assertNull($config->authenticate('Basic ' . str_repeat('a', 40)));
         $_SERVER['MOSAIC_ALEX_HASH'] = hash('sha256', str_repeat('b', 40));
         self::assertNull($this->loader->load()->authenticate($header));
     }
@@ -52,19 +52,19 @@ final class ConfigLoaderTest extends TestCase
     /** A nested edit replaces only the changed file's cache entry. */
     public function testSelectiveRefresh(): void
     {
-        $path = $this->directory.'/mosaic/weather.yaml';
+        $path = $this->directory . '/mosaic/weather.yaml';
         $original = file_get_contents($path);
         file_put_contents($path, "tools: [{file: shared.yaml}]");
-        file_put_contents($this->directory.'/shared.yaml', $original);
+        file_put_contents($this->directory . '/shared.yaml', $original);
         self::assertArrayHasKey('wt_forecast', $this->loader->load()->connections['weather']->tools);
         self::assertCount(3, $this->cache->getValues());
-        file_put_contents($this->directory.'/shared.yaml', str_replace('forecast', 'rainfall', $original));
+        file_put_contents($this->directory . '/shared.yaml', str_replace('forecast', 'rainfall', $original));
         $tools = $this->loader->load()->connections['weather']->tools;
         self::assertArrayHasKey('wt_rainfall', $tools);
         self::assertArrayNotHasKey('wt_forecast', $tools);
         self::assertCount(4, $this->cache->getValues());
 
-        file_put_contents($this->directory.'/shared.yaml', $original."    policy: typo\n");
+        file_put_contents($this->directory . '/shared.yaml', $original . "    policy: typo\n");
         $this->expectException(InvalidConfiguration::class);
         $this->expectExceptionMessage('shared.yaml');
         $this->loader->load();
@@ -73,7 +73,7 @@ final class ConfigLoaderTest extends TestCase
     /** Diagnose contradictory field constraints in the source file, including nested includes. */
     public function testInvalidInputContract(): void
     {
-        $path = $this->directory.'/mosaic/weather.yaml';
+        $path = $this->directory . '/mosaic/weather.yaml';
         $original = file_get_contents($path);
         $this->loader->load();
         file_put_contents($path, str_replace('minLength: 1', 'minLength: 101', $original));
@@ -85,7 +85,7 @@ final class ConfigLoaderTest extends TestCase
     /** Reject escapes even when the file exists through a symlink. */
     public function testSpecSymlink(): void
     {
-        symlink(__DIR__.'/../Fixtures/mcp.yaml', $this->directory.'/redirect.yaml');
+        symlink(__DIR__ . '/../Fixtures/mcp.yaml', $this->directory . '/redirect.yaml');
         $this->expectException(InvalidConfiguration::class);
         (new YamlFiles($this->directory, $this->cache))->specification('redirect.yaml');
     }
@@ -94,7 +94,7 @@ final class ConfigLoaderTest extends TestCase
     public function testDiscoveryTimeout(): void
     {
         self::assertSame(10, $this->loader->load()->discoveryTimeout);
-        file_put_contents($this->directory.'/mosaic.yaml', <<<'YAML'
+        file_put_contents($this->directory . '/mosaic.yaml', <<<'YAML'
             settings: {discovery_timeout: 4.0}
             connections:
               - {id: test, name: Test, prefix: ts, type: mcp, server: https://example.org, discovery: {interval: 1.0}}
@@ -108,7 +108,7 @@ final class ConfigLoaderTest extends TestCase
     #[DataProvider('invalidFiles')]
     public function testInvalidConfig(string $yaml): void
     {
-        file_put_contents($this->directory.'/mosaic.yaml', $yaml);
+        file_put_contents($this->directory . '/mosaic.yaml', $yaml);
         $this->expectException(InvalidConfiguration::class);
         $this->loader->load();
     }
@@ -135,6 +135,8 @@ final class ConfigLoaderTest extends TestCase
         yield 'missing spec' => ["connections: [{ $api, type: openapi, specs: missing.json}]"];
         yield 'specs on MCP' => ["connections: [{ $api, type: mcp, specs: /openapi.json}]"];
         yield 'invalid connection' => ["connections: [{ $api, type: openapi, policy: allow}]"];
-        yield 'untrusted path' => ["connections: [{id: a, $base, tools: [".str_replace('/one', '//host', $tool).']}]'];
+        yield 'untrusted path' => [
+            "connections: [{id: a, $base, tools: [" . str_replace('/one', '//host', $tool) . ']}]',
+        ];
     }
 }

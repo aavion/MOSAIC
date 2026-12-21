@@ -17,7 +17,12 @@ use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-/** Real signed ID tokens with an ephemeral test key and a fully local provider. */
+/**
+ * Real signed ID tokens with an ephemeral test key and a fully local provider.
+ *
+ * @phpstan-type MetadataOverrides array<string, string|list<string>>
+ * @phpstan-type ClaimOverrides array<string, string|list<string>|int|null>
+ */
 final class OpenIdTest extends TestCase
 {
     private const CALLBACK = 'https://gateway.example.org/return';
@@ -34,6 +39,7 @@ final class OpenIdTest extends TestCase
         'jwks_uri' => 'https://login.example.org/keys',
     ];
     private static \OpenSSLAsymmetricKey $key;
+    /** @var array{keys: list<array{kty: string, use: string, kid: string, n: string, e: string}>} */
     private static array $keys;
 
     private MockHandler $responses;
@@ -73,7 +79,10 @@ final class OpenIdTest extends TestCase
     {
         $this->responses->append(self::json(self::METADATA));
         $begin = $this->providers->begin(self::CONFIG, self::CALLBACK, 'state');
-        self::assertSame(self::ISSUER.'.well-known/openid-configuration', (string) $this->responses->getLastRequest()->getUri());
+        self::assertSame(
+            self::ISSUER . '.well-known/openid-configuration',
+            (string) $this->responses->getLastRequest()->getUri(),
+        );
         parse_str(parse_url($begin['url'], PHP_URL_QUERY), $params);
         self::assertSame('openid profile', $params['scope']);
         self::assertSame('S256', $params['code_challenge_method']);
@@ -86,14 +95,21 @@ final class OpenIdTest extends TestCase
         self::assertSame(['weather_key' => 'one'], $identity->claims);
         self::assertSame('Bearer provider-token', $this->responses->getLastRequest()->getHeaderLine('Authorization'));
 
-        $this->responses->append(self::json(self::METADATA), self::json(['sub' => 'same-user', 'groups' => ['reader']]));
+        $this->responses->append(
+            self::json(self::METADATA),
+            self::json(['sub' => 'same-user', 'groups' => ['reader']])
+        );
         $fresh = $this->providers->renew(self::CONFIG, $identity);
         self::assertSame($identity->key(), $fresh->key());
         self::assertSame(['reader'], $fresh->groups);
         self::assertSame([], $fresh->claims);
     }
 
-    /** No authorization redirect is possible with invalid or untrusted provider metadata. */
+    /**
+     * No authorization redirect is possible with invalid or untrusted provider metadata.
+     *
+     * @param MetadataOverrides $override
+     */
     #[DataProvider('badMetadata')]
     public function testBadDiscovery(array $override): void
     {
@@ -102,7 +118,7 @@ final class OpenIdTest extends TestCase
         $this->providers->begin(self::CONFIG, self::CALLBACK, 'state');
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{MetadataOverrides}> */
     public static function badMetadata(): iterable
     {
         yield 'issuer mismatch' => [['issuer' => rtrim(self::ISSUER, '/')]];
@@ -113,7 +129,11 @@ final class OpenIdTest extends TestCase
         yield 'PKCE downgrade' => [['code_challenge_methods_supported' => ['plain']]];
     }
 
-    /** No stale, malformed or unrelated identity can pass as the active subject. */
+    /**
+     * No stale, malformed or unrelated identity can pass as the active subject.
+     *
+     * @param ClaimOverrides $override
+     */
     #[DataProvider('badTokens')]
     public function testBadIdentity(array $override, bool $differentSigner = false): void
     {
@@ -125,7 +145,7 @@ final class OpenIdTest extends TestCase
         $this->providers->finish(self::CONFIG, self::CALLBACK, 'code', $begin['context']);
     }
 
-    /** @return iterable<string, array{array, 1?: bool}> */
+    /** @return iterable<string, array{ClaimOverrides, 1?: bool}> */
     public static function badTokens(): iterable
     {
         yield 'another signing key' => [[], true];
@@ -141,7 +161,11 @@ final class OpenIdTest extends TestCase
         yield 'wrong UserInfo subject' => [['sub' => 'different-user']];
     }
 
-    /** Queue the callback's discovery, code exchange, key lookup and identity read. */
+    /**
+     * Queue the callback's discovery, code exchange, key lookup and identity read.
+     *
+     * @param ClaimOverrides $override
+     */
     private function exchange(string $nonce, array $override = [], bool $differentSigner = false): void
     {
         $claims = $override + [
@@ -152,13 +176,27 @@ final class OpenIdTest extends TestCase
         $token = JWT::encode($claims, $key, 'RS256', 'current');
         $this->responses->append(
             self::json(self::METADATA),
-            self::json(['access_token' => 'provider-token', 'token_type' => 'Bearer', 'id_token' => $token, 'expires_in' => 300]),
+            self::json([
+                'access_token' => 'provider-token',
+                'token_type' => 'Bearer',
+                'id_token' => $token,
+                'expires_in' => 300,
+            ]),
             self::json(self::$keys),
-            self::json(['sub' => 'same-user', 'preferred_username' => 'test', 'groups' => ['editor'], 'weather_key' => 'one']),
+            self::json([
+                'sub' => 'same-user',
+                'preferred_username' => 'test',
+                'groups' => ['editor'],
+                'weather_key' => 'one',
+            ]),
         );
     }
 
-    /** Return a JSON response without using external network access. */
+    /**
+     * Return a JSON response without using external network access.
+     *
+     * @param array<string, mixed> $fields
+     */
     private static function json(array $fields): Response
     {
         return new Response(200, ['Content-Type' => 'application/json'], json_encode($fields, JSON_THROW_ON_ERROR));

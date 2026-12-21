@@ -76,8 +76,7 @@ final readonly class RemoteChecks
         $tools = $this->discovery->operations($service, $caller, refresh: true, dryRun: true, deadline: $deadline);
 
         return array_any($tools, static fn (Operation $tool) =>
-            $service->policy->decide($caller, $config->default, $tool->policy)->visible()
-        );
+            $service->policy->decide($caller, $config->default, $tool->policy)->visible());
     }
 
     /** Protected and POST-only endpoints may reject HEAD. Stop at the first response headers. */

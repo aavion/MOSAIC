@@ -19,18 +19,27 @@ final class RouteLoggerTest extends KernelTestCase
     {
         $kernel = self::bootKernel();
         $records = [];
-        $logger = new Logger(LogLevel::INFO, 'php://memory', static function (string $level, string $message, array $context) use (&$records): string {
-            $records[] = [$level, $message, $context];
+        $logger = new Logger(
+            LogLevel::INFO,
+            'php://memory',
+            static function (string $level, string $message, array $context) use (&$records): string {
+                $records[] = [$level, $message, $context];
 
-            return '';
-        });
+                return '';
+            }
+        );
         self::getContainer()->set('logger', $logger);
         $listener = self::getContainer()->get('router_listener');
-        $routes = ['/oauth/authorize' => 'authorize', '/oauth/callback' => 'callback', '/credentials' => 'credentials', '/mcp' => 'mcp'];
+        $routes = [
+            '/oauth/authorize' => 'authorize',
+            '/oauth/callback' => 'callback',
+            '/credentials' => 'credentials',
+            '/mcp' => 'mcp'
+        ];
         foreach ($routes as $path => $route) {
-            $url = 'https://gateway.example.org'.$path;
+            $url = 'https://gateway.example.org' . $path;
             $query = 'mcp' === $route ? 'check=public' : 'code=fixture-code&state=fixture-state';
-            $request = Request::create($url.'?'.$query);
+            $request = Request::create($url . '?' . $query);
             $listener->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
             self::assertSame($query, $request->server->get('QUERY_STRING'));
             self::assertSame($route, $request->attributes->get('_route'));
@@ -38,7 +47,7 @@ final class RouteLoggerTest extends KernelTestCase
             self::assertSame('info', $level);
             self::assertSame($route, $context['route']);
             self::assertSame('GET', $context['method']);
-            self::assertSame('mcp' === $route ? $url.'?'.$query : $url, $context['request_uri']);
+            self::assertSame('mcp' === $route ? $url . '?' . $query : $url, $context['request_uri']);
         }
         self::assertStringNotContainsString('fixture-code', serialize($records));
         self::assertStringNotContainsString('fixture-state', serialize($records));

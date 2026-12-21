@@ -25,7 +25,7 @@ final class PersonalTokensTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->path = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $this->clock = new MockClock('@1700000000');
         $vault = new Vault($this->path, base64_encode(random_bytes(32)), $this->clock);
         $this->tokens = new PersonalTokens($vault, $this->clock);
@@ -52,7 +52,10 @@ final class PersonalTokensTest extends TestCase
         self::assertNull($this->tokens->get($this->owner, self::service(header: 'X-Other')));
         self::assertNull($this->tokens->get($this->owner, self::service()));
         self::assertNull($this->tokens->get($this->owner, self::service('other', header: 'X-API-Key')));
-        self::assertNull($this->tokens->get($this->owner, self::service(server: 'https://other.example', header: 'X-API-Key')));
+        self::assertNull($this->tokens->get(
+            $this->owner,
+            self::service(server: 'https://other.example', header: 'X-API-Key')
+        ));
     }
 
     /** Cancellation, replacement, exact expiry and single consumption all apply to the current owner. */
@@ -126,8 +129,11 @@ final class PersonalTokensTest extends TestCase
     }
 
     /** Build targets that differ only in the fields under test. */
-    private static function service(string $id = 'git', string $server = 'https://api.example', ?string $header = null): Connection
-    {
+    private static function service(
+        string $id = 'git',
+        string $server = 'https://api.example',
+        ?string $header = null
+    ): Connection {
         $auth = new CredentialPlan($header ? 'custom' : 'bearer', [(object) ['type' => 'personal']], $header);
 
         return new Connection($id, 'Example', 'git', $server, new Policy(), [], null, auth: $auth);

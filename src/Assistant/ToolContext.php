@@ -9,10 +9,18 @@ use App\Catalog\Catalog;
 use App\Catalog\Entry;
 use App\Gateway\Deadline;
 
-/** Project the same approved metadata for full catalogs and optional local searches. */
+/**
+ * Project the same approved metadata for full catalogs and optional local searches.
+ *
+ * @phpstan-type Candidate Entry|array{name: string, access: 'deny', description: string, reason: string}
+ * @phpstan-type Contract array{
+ *     name: string, access: value-of<Decision>, description: string,
+ *     inputSchema?: array<string, mixed>, reason?: string
+ * }
+ */
 final class ToolContext
 {
-    /** @return iterable<Entry|array> Resolve discovery before reading its approved denial notices. */
+    /** @return iterable<Candidate> Resolve discovery before reading its approved denial notices. */
     public static function candidates(Catalog $catalog, Deadline $deadline): iterable
     {
         yield from $catalog->entries(deadline: $deadline);
@@ -24,7 +32,11 @@ final class ToolContext
         }
     }
 
-    /** Copy only public fields. A workflow's steps, execution mapping and connection are private. */
+    /**
+     * Copy only public fields. A workflow's steps, execution mapping and connection are private.
+     *
+     * @return Contract
+     */
     public static function contract(Entry $entry): array
     {
         $tool = $entry->operation;
@@ -39,7 +51,12 @@ final class ToolContext
         return $data;
     }
 
-    /** InputContract validates the public schema vocabulary. Omit example values in defaults at every depth. */
+    /**
+     * InputContract validates the public schema vocabulary. Omit example values in defaults at every depth.
+     *
+     * @param array<string, mixed> $schema
+     * @return array<string, mixed>
+     */
     private static function schema(array $schema): array
     {
         unset($schema['default']);

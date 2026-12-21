@@ -4,12 +4,25 @@ declare(strict_types=1);
 
 namespace App\Assistant;
 
-/** Preserve free-form advice. Only the structured recommendations reflect gateway policy. */
+/**
+ * Preserve free-form advice. Only the structured recommendations reflect gateway policy.
+ *
+ * @phpstan-type OfferedTool array{name: string, access: string, reason?: string, ...}
+ * @phpstan-type Suggestion array{tool: string, access: string, reason?: string}
+ * @phpstan-type Advice array{answer: string, recommendations: list<Suggestion>, partial: bool}
+ */
 final class Recommendations
 {
-    /** @param list<array> $offered Only contracts that fit the actual outbound request. */
-    public static function validate(#[\SensitiveParameter] string $content, array $offered, bool $partial, Disclosure $policy): array
-    {
+    /**
+     * @param list<OfferedTool> $offered Only contracts that fit the actual outbound request.
+     * @return Advice
+     */
+    public static function validate(
+        #[\SensitiveParameter] string $content,
+        array $offered,
+        bool $partial,
+        Disclosure $policy,
+    ): array {
         $json = trim($content);
         if (preg_match('/\A```(?:json)?\s*(.*?)\s*```\z/is', $json, $block)) {
             $json = $block[1];
@@ -24,12 +37,21 @@ final class Recommendations
             'partial' => $partial,
         ];
         // Check both layers, including credentials hidden behind JSON escapes in the function arguments.
-        $policy->check(json_encode([$content, $result], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR), true);
+        $policy->check(
+            json_encode([$content, $result], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            true
+        );
 
         return $result;
     }
 
-    /** Keep matching names once. Ignore model-supplied permissions, instructions and arguments. */
+    /**
+     * Keep matching names once. Ignore model-supplied permissions, instructions and arguments.
+     *
+     * @param list<mixed> $suggestions Untrusted entries from the model response.
+     * @param list<OfferedTool> $offered
+     * @return list<Suggestion>
+     */
     private static function select(array $suggestions, array $offered): array
     {
         $allowed = array_column($offered, null, 'name');

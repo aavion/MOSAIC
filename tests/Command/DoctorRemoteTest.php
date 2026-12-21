@@ -26,12 +26,23 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Ldap\LdapInterface;
 use Symfony\Component\Yaml\Yaml;
 
-/** Exercise the registered checks with a temporary deployment and intercepted network transports. */
+/**
+ * Exercise the registered checks with a temporary deployment and intercepted network transports.
+ *
+ * @phpstan-type Service array{
+ *     type?: string, state?: string, specs?: string, server?: string, policy?: string,
+ *     tools?: list<array<string, string>>
+ * }
+ */
 final class DoctorRemoteTest extends KernelTestCase
 {
     private const SERVICE = ['--connectivity' => 'git', '--catalog' => 'git', '--user' => 'alex'];
     private const ISSUER = 'https://login.example.org';
-    private const PROVIDER = ['issuer' => self::ISSUER, 'client_id' => 'private', 'client_secret' => '%env(TEST_PROBE_TOKEN)%'];
+    private const PROVIDER = [
+        'issuer' => self::ISSUER,
+        'client_id' => 'private',
+        'client_secret' => '%env(TEST_PROBE_TOKEN)%'
+    ];
     private string $directory;
     private MockHttpClient $http;
     private MockHandler $provider;
@@ -40,17 +51,20 @@ final class DoctorRemoteTest extends KernelTestCase
     /** Keep every credential, vault record and cache entry local to one test. */
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', random_bytes(20));
         $_SERVER['TEST_PROBE_TOKEN'] = 'synthetic-private-token';
-        $vault = new Vault($this->directory.'/vault', base64_encode(random_bytes(32)));
+        $vault = new Vault($this->directory . '/vault', base64_encode(random_bytes(32)));
         $files = new YamlFiles($this->directory, new ArrayAdapter());
         $container = self::getContainer();
         $container->set(Vault::class, $vault);
         $container->set(ConfigLoader::class, new ConfigLoader($files, 'gateway.yaml', $vault));
         $container->set('cache.app', $this->cache = new ArrayAdapter());
         $this->http = new MockHttpClient([]);
-        $container->set(ProviderHttp::class, new ProviderHttp(HandlerStack::create($this->provider = new MockHandler())));
+        $container->set(
+            ProviderHttp::class,
+            new ProviderHttp(HandlerStack::create($this->provider = new MockHandler()))
+        );
     }
 
     /** Discard this deployment and its synthetic secrets. */
@@ -73,7 +87,12 @@ final class DoctorRemoteTest extends KernelTestCase
         self::assertSame(0, $this->http->getRequestsCount());
     }
 
-    /** An untrusted ID, a hidden service or a failed local check cannot initiate a request. */
+    /**
+     * An untrusted ID, a hidden service or a failed local check cannot initiate a request.
+     *
+     * @param Service $service
+     * @param array<string, string> $overrides
+     */
     #[TestWith([['policy' => 'deny']])]
     #[TestWith([['policy' => 'hidden']])]
     #[TestWith([['tools' => [['match' => '*', 'policy' => 'deny']]]])]
@@ -92,7 +111,7 @@ final class DoctorRemoteTest extends KernelTestCase
     public function testAuthenticatedCatalog(): void
     {
         $head = new MockResponse('', ['http_code' => 405]);
-        $spec = new MockResponse(file_get_contents(__DIR__.'/../../docs/examples/issues.yaml'));
+        $spec = new MockResponse(file_get_contents(__DIR__ . '/../../docs/examples/issues.yaml'));
         $this->http->setResponseFactory([$head, $spec]);
         $result = $this->command(['type' => 'openapi', 'state' => 'hold'])->run(self::SERVICE);
         self::assertSame(Command::SUCCESS, $result->statusCode, $result->getOutput());
@@ -129,7 +148,7 @@ final class DoctorRemoteTest extends KernelTestCase
     /** A local specification needs no credential exchange or live API request. */
     public function testLocalCatalog(): void
     {
-        (new Filesystem())->copy(__DIR__.'/../../docs/examples/issues.yaml', $this->directory.'/api.yaml');
+        (new Filesystem())->copy(__DIR__ . '/../../docs/examples/issues.yaml', $this->directory . '/api.yaml');
         $command = $this->command(['type' => 'openapi', 'specs' => 'api.yaml']);
         self::assertSame(Command::SUCCESS, $command->run(['--catalog' => 'git', '--user' => 'alex'])->statusCode);
         self::assertSame(0, $this->http->getRequestsCount());
@@ -138,7 +157,10 @@ final class DoctorRemoteTest extends KernelTestCase
     /** Show independent failures without exposing provider URLs, response text or credentials. */
     public function testIndependentFailures(): void
     {
-        $this->http->setResponseFactory([new MockResponse('', ['http_code' => 503]), new MockResponse('private', ['http_code' => 403])]);
+        $this->http->setResponseFactory([
+            new MockResponse('', ['http_code' => 503]),
+            new MockResponse('private', ['http_code' => 403])
+        ]);
         $result = $this->command(['type' => 'openapi'])->run(self::SERVICE + ['--provider' => true]);
         self::assertSame(Command::FAILURE, $result->statusCode);
         self::assertSame(3, substr_count($result->getOutput(), '[FAIL]'));
@@ -154,7 +176,7 @@ final class DoctorRemoteTest extends KernelTestCase
         self::assertSame(Command::FAILURE, $result->statusCode);
         self::assertStringNotContainsString('private', $result->getOutput());
         $request = $this->provider->getLastRequest();
-        self::assertSame(self::ISSUER.'/.well-known/openid-configuration', (string) $request->getUri());
+        self::assertSame(self::ISSUER . '/.well-known/openid-configuration', (string) $request->getUri());
         self::assertFalse($request->hasHeader('Authorization'));
     }
 
@@ -166,8 +188,8 @@ final class DoctorRemoteTest extends KernelTestCase
             new MockResponse('', ['http_code' => 405]),
             new MockResponse('', ['http_code' => 401]),
         ]);
-        $provider = ['type' => 'oauth', 'authorization_endpoint' => self::ISSUER.'/authorize',
-            'token_endpoint' => self::ISSUER.'/token', 'userinfo_endpoint' => self::ISSUER.'/me'] + self::PROVIDER;
+        $provider = ['type' => 'oauth', 'authorization_endpoint' => self::ISSUER . '/authorize',
+            'token_endpoint' => self::ISSUER . '/token', 'userinfo_endpoint' => self::ISSUER . '/me'] + self::PROVIDER;
         $result = $this->command(provider: $provider)->run(['--provider' => true]);
         self::assertSame(Command::SUCCESS, $result->statusCode, $result->getOutput());
         self::assertSame(3, $this->http->getRequestsCount());
@@ -187,10 +209,15 @@ final class DoctorRemoteTest extends KernelTestCase
         self::assertStringNotContainsString('reader', $result->getOutput());
     }
 
-    /** Derive every case from a known principal and a credential-bearing service. */
+    /**
+     * Derive every case from a known principal and a credential-bearing service.
+     *
+     * @param Service $service
+     * @param array<string, string>|null $provider
+     */
     private function command(array $service = [], ?array $provider = null): CommandTester
     {
-        $profile = Yaml::parseFile(__DIR__.'/../Fixtures/mcp.yaml');
+        $profile = Yaml::parseFile(__DIR__ . '/../Fixtures/mcp.yaml');
         $profile['settings']['discovery_timeout'] = 2;
         $service['auth'] = ['type' => 'bearer', 'credentials' => '%env(TEST_PROBE_TOKEN)%'];
         $profile['connections'][0] = $service + $profile['connections'][0];
@@ -198,7 +225,7 @@ final class DoctorRemoteTest extends KernelTestCase
             $profile['settings']['public_url'] = 'https://mosaic.example.org';
             $profile['settings']['oauth']['provider'] = $provider;
         }
-        (new Filesystem())->dumpFile($this->directory.'/gateway.yaml', Yaml::dump($profile, 8, 2));
+        (new Filesystem())->dumpFile($this->directory . '/gateway.yaml', Yaml::dump($profile, 8, 2));
 
         self::getContainer()->set('mosaic.upstream_client', $this->http);
 

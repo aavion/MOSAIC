@@ -83,7 +83,11 @@ final class HttpExecutorTest extends TestCase
         self::assertContains('Content-Type: application/json', $response->getRequestOptions()['headers']);
     }
 
-    /** Neither malformed values nor route changes may reach an upstream. */
+    /**
+     * Neither malformed values nor route changes may reach an upstream.
+     *
+     * @param array{id?: string|int|array{}|null, label?: list<string>} $arguments
+     */
     #[DataProvider('invalidArguments')]
     public function testInvalidArguments(array $arguments): void
     {
@@ -97,12 +101,14 @@ final class HttpExecutorTest extends TestCase
         self::assertSame(0, $client->getRequestsCount());
     }
 
-    /** @return iterable<array{array}> */
+    /** @return iterable<array{array{id?: string|int|array{}|null, label?: list<string>}}> */
     public static function invalidArguments(): iterable
     {
         yield [[]];
         yield [['id' => 1, 'label' => ['x']]];
-        foreach ([null, [], '', '.', '..', '/', '\\', '?', '#', "\0", "\r", "\n", "\x7f", "\u{0085}", '%2e%2e', '%2F', '%252F'] as $id) {
+        $ids = [null, [], '', '.', '..', '/', '\\', '?', '#', "\0", "\r", "\n", "\x7f",
+            "\u{0085}", '%2e%2e', '%2F', '%252F'];
+        foreach ($ids as $id) {
             yield [['id' => $id]];
         }
     }

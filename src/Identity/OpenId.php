@@ -7,27 +7,45 @@ namespace App\Identity;
 use Firebase\JWT\JWK;
 use Firebase\JWT\JWT;
 
-/** Resolve trusted OpenID endpoints and verify ID tokens for one registered RS256 client. */
+/**
+ * Resolve trusted OpenID endpoints and verify ID tokens for one registered RS256 client.
+ *
+ * @phpstan-import-type Provider from \App\Configuration\SecuritySettings
+ */
 final readonly class OpenId
 {
     public function __construct(private ProviderHttp $http)
     {
     }
 
-    /** Validate discovery metadata and fetch the trusted verification keys without starting a login. */
+    /**
+     * Validate discovery metadata and fetch the trusted verification keys without starting a login.
+     *
+     * @param Provider $config
+     */
     public function checkMetadata(#[\SensitiveParameter] array $config): void
     {
         $this->keys($this->discover($config)['jwks_uri']);
     }
 
-    /** Pin every discovered endpoint before sending a code, secret or bearer token. */
+    /**
+     * Pin every discovered endpoint before sending a code, secret or bearer token.
+     *
+     * @param Provider $config
+     * @return array{
+     *     authorization_endpoint: string, token_endpoint: string, userinfo_endpoint: string,
+     *     jwks_uri: string, basic: bool
+     * }
+     */
     public function discover(#[\SensitiveParameter] array $config): array
     {
         $trusted = array_map(ProviderHttp::origin(...), [$config['issuer'], ...($config['trusted_origins'] ?? [])]);
-        $metadata = $this->http->read(rtrim($config['issuer'], '/').'/.well-known/openid-configuration');
-        if (($metadata['issuer'] ?? null) !== $config['issuer']
+        $metadata = $this->http->read(rtrim($config['issuer'], '/') . '/.well-known/openid-configuration');
+        if (
+            ($metadata['issuer'] ?? null) !== $config['issuer']
             || !in_array('S256', $metadata['code_challenge_methods_supported'] ?? ['S256'], true)
-            || !in_array('RS256', $metadata['id_token_signing_alg_values_supported'] ?? ['RS256'], true)) {
+            || !in_array('RS256', $metadata['id_token_signing_alg_values_supported'] ?? ['RS256'], true)
+        ) {
             throw new IdentityFailure();
         }
         $endpoints = [];
@@ -46,7 +64,11 @@ final readonly class OpenId
         return $endpoints;
     }
 
-    /** Check the signed identity and bind it to this login, client and access token. */
+    /**
+     * Check the signed identity and bind it to this login, client and access token.
+     *
+     * @param Provider $config
+     */
     public function subject(
         #[\SensitiveParameter] array $config,
         string $jwks,
@@ -57,13 +79,15 @@ final readonly class OpenId
         $headers = new \stdClass();
         $claims = JWT::decode($idToken, $this->keys($jwks), $headers);
         $client = $config['client_id'];
-        if (isset($headers->crit) || ($claims->iss ?? null) !== $config['issuer']
+        if (
+            isset($headers->crit) || ($claims->iss ?? null) !== $config['issuer']
             || !in_array($claims->aud ?? null, [$client, [$client]], true)
             || property_exists($claims, 'azp') && $claims->azp !== $client
             || !is_int($claims->exp ?? null) || !is_int($claims->iat ?? null)
             || $claims->iat > time() || $claims->exp <= time()
             || !is_string($claims->nonce ?? null) || '' === $nonce || !hash_equals($nonce, $claims->nonce)
-            || !is_string($claims->sub ?? null) || '' === $claims->sub || strlen($claims->sub) > 255) {
+            || !is_string($claims->sub ?? null) || '' === $claims->sub || strlen($claims->sub) > 255
+        ) {
             throw new IdentityFailure();
         }
         if (property_exists($claims, 'at_hash')) {
@@ -76,7 +100,11 @@ final readonly class OpenId
         return $claims->sub;
     }
 
-    /** Refresh the published keys on each login. Never use an embedded key or a symmetric secret. */
+    /**
+     * Refresh the published keys on each login. Never use an embedded key or a symmetric secret.
+     *
+     * @return array<string, \Firebase\JWT\Key>
+     */
     private function keys(string $url): array
     {
         $keys = $this->http->read($url)['keys'] ?? null;
@@ -85,8 +113,10 @@ final readonly class OpenId
         }
         $signing = [];
         foreach ($keys as $key) {
-            if ('RSA' !== ($key->kty ?? null) || 'sig' !== ($key->use ?? 'sig')
-                || 'RS256' !== ($key->alg ?? 'RS256') || !in_array('verify', $key->key_ops ?? ['verify'], true)) {
+            if (
+                'RSA' !== ($key->kty ?? null) || 'sig' !== ($key->use ?? 'sig')
+                || 'RS256' !== ($key->alg ?? 'RS256') || !in_array('verify', $key->key_ops ?? ['verify'], true)
+            ) {
                 continue;
             }
             if (!is_string($key->kid ?? null) || '' === $key->kid || isset($signing[$key->kid])) {

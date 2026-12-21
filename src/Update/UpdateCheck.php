@@ -34,9 +34,9 @@ final readonly class UpdateCheck
     /** Stable releases use the bare version in the query and the stable key in the response. */
     public function parameter(): string
     {
-        $suffix = self::STABLE === $this->channel ? '' : '-'.$this->channel;
+        $suffix = self::STABLE === $this->channel ? '' : '-' . $this->channel;
 
-        return 'MOSAIC__v'.$this->version.$suffix;
+        return 'MOSAIC__v' . $this->version . $suffix;
     }
 
     /** Distinguish an empty result from a failed refresh so withdrawn notices disappear. */
@@ -49,8 +49,10 @@ final readonly class UpdateCheck
         }
 
         $error = $feed->error ?? null;
-        if (404 === $status && [] === (array) $projects
-            && in_array($error, ['unknown_or_unpublished_channel', 'unknown_channel'], true)) {
+        if (
+            404 === $status && [] === (array) $projects
+            && in_array($error, ['unknown_or_unpublished_channel', 'unknown_channel'], true)
+        ) {
             return null;
         }
         if (200 !== $status || null !== $error) {

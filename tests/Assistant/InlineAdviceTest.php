@@ -23,7 +23,11 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 
-/** Exercise the documented Luna configuration without sending a question or a key to a real endpoint. */
+/**
+ * Exercise the documented Luna configuration without sending a question or a key to a real endpoint.
+ *
+ * @phpstan-type Call array{id: string, type: string, function: array{name: string, arguments: string}}
+ */
 final class InlineAdviceTest extends KernelTestCase
 {
     private const ADVICE = '{"answer":"Ask the weather service owner.","recommendations":["wt_publish","wt_unknown"]}';
@@ -66,7 +70,11 @@ final class InlineAdviceTest extends KernelTestCase
         $endpoint = 'https://webui.example.org/api/chat/completions';
         $settings = new AssistantSettings($endpoint, 'gpt-6-luna', reasoningEffort: 'none');
         $config = new GatewayConfig([], [], Decision::Deny, [], assistant: $settings);
-        $catalog = new Catalog(new Principal('local', 'local', []), $config, self::getContainer()->get(Discovery::class));
+        $catalog = new Catalog(
+            new Principal('local', 'local', []),
+            $config,
+            self::getContainer()->get(Discovery::class)
+        );
         $response = new JsonMockResponse(['choices' => [[
             'message' => ['role' => 'assistant', 'content' => 'Please check the catalog.'], 'finish_reason' => 'stop',
         ]]]);
@@ -81,32 +89,52 @@ final class InlineAdviceTest extends KernelTestCase
         self::assertSame('none', $body['reasoning_effort']);
     }
 
-    /** Reject ambiguous messages and unexpected function names before interpreting any arguments. */
+    /**
+     * Reject ambiguous messages and unexpected function names before interpreting any arguments.
+     *
+     * @param list<Call> $calls
+     */
     #[DataProvider('invalidCalls')]
     public function testRefuseUnexpectedCalls(array $calls, bool $enabled = true, ?string $text = null): void
     {
-        $settings = new AssistantSettings('https://model.example.org/v1/chat/completions', 'fixture', inlineTool: $enabled);
+        $settings = new AssistantSettings(
+            'https://model.example.org/v1/chat/completions',
+            'fixture',
+            inlineTool: $enabled
+        );
         $client = new ModelClient(new MockHttpClient($this->response($calls, $text)));
         $this->expectException(ToolFailure::class);
         $this->expectExceptionMessage('invalid_assistant_response');
         $client->complete($settings, '{}', new Deadline());
     }
 
-    /** @return iterable<string, array> */
+    /** @return iterable<string, array{0: list<Call>, 1?: bool, 2?: string}> */
     public static function invalidCalls(): iterable
     {
         yield 'disabled' => [[self::CALL], false];
         yield 'multiple' => [[self::CALL, self::CALL]];
         yield 'empty' => [[]];
         yield 'mixed result' => [[self::CALL], true, 'Other content'];
-        yield 'upstream function' => [[['function' => ['name' => 'wt_publish', 'arguments' => self::ADVICE]] + self::CALL]];
-        foreach (['{', '{}', '{"answer":"Use it","recommendations":{},"action":"call"}',
-            '{"answer":"Use it","recommendations":[{"tool":"wt_publish","access":"permit"}]}'] as $index => $arguments) {
-            yield 'invalid arguments '.$index => [[['function' => ['name' => 'mosaic_advice', 'arguments' => $arguments]] + self::CALL]];
+        yield 'upstream function' => [[
+            ['function' => ['name' => 'wt_publish', 'arguments' => self::ADVICE]] + self::CALL,
+        ]];
+        foreach (
+            [
+                '{', '{}', '{"answer":"Use it","recommendations":{},"action":"call"}',
+                '{"answer":"Use it","recommendations":[{"tool":"wt_publish","access":"permit"}]}'
+            ] as $index => $arguments
+        ) {
+            yield 'invalid arguments ' . $index => [[
+                ['function' => ['name' => 'mosaic_advice', 'arguments' => $arguments]] + self::CALL,
+            ]];
         }
     }
 
-    /** Simulate a single completed Chat Completions message with JSON-encoded function arguments. */
+    /**
+     * Simulate a single completed Chat Completions message with JSON-encoded function arguments.
+     *
+     * @param list<Call> $calls
+     */
     private function response(array $calls, ?string $content = null): JsonMockResponse
     {
         return new JsonMockResponse(['choices' => [[
@@ -118,12 +146,12 @@ final class InlineAdviceTest extends KernelTestCase
     /** Install the documented files in an isolated configuration root and replace local secrets for this load only. */
     private function example(): Catalog
     {
-        $root = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $root = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $files = new Filesystem();
         $environment = $_ENV;
         try {
             foreach (['assistant.yaml', 'assistant.md'] as $name) {
-                $files->copy(__DIR__.'/../../docs/examples/'.$name, $root.'/mosaic/'.$name);
+                $files->copy(__DIR__ . '/../../docs/examples/' . $name, $root . '/mosaic/' . $name);
             }
             $_ENV['MOSAIC_MODEL_KEY'] = 'fixture-model-secret';
             $_ENV['MOSAIC_ALEX_HASH'] = hash('sha256', 'fixture-bearer');

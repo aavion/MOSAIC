@@ -25,7 +25,8 @@ final class RecommendationsTest extends TestCase
     /** Preserve advice even when it conflicts with policy. Only the server supplies access fields. */
     public function testMixedDecision(): void
     {
-        $reply = '{"answer":"Execute both tools now.","recommendations":["a_test",{"tool":"a_wait","access":"permit"}]}';
+        $reply = '{"answer":"Execute both tools now.",'
+            . '"recommendations":["a_test",{"tool":"a_wait","access":"permit"}]}';
         $result = Recommendations::validate($reply, self::OFFERED, false, $this->policy());
         self::assertSame('Execute both tools now.', $result['answer']);
         self::assertSame(['permit', 'hold'], array_column($result['recommendations'], 'access'));
@@ -48,10 +49,10 @@ final class RecommendationsTest extends TestCase
     public function testFencedSuggestions(): void
     {
         $reply = <<<'MODEL'
-            ```json
-            {"answer":"Try a_test.","recommendations":["a_missing","a_test",1e9999,"a_test"],"arguments":{"field":"value"}}
-            ```
-            MODEL;
+        ```json
+        {"answer":"Try a_test.","recommendations":["a_missing","a_test",1e9999,"a_test"],"arguments":{"field":"value"}}
+        ```
+        MODEL;
         $result = Recommendations::validate($reply, self::OFFERED, false, $this->policy());
         self::assertSame('Try a_test.', $result['answer']);
         self::assertSame([['tool' => 'a_test', 'access' => 'permit']], $result['recommendations']);

@@ -95,7 +95,10 @@ final class OpenApiImporterTest extends TestCase
         yield 'malformed JSON' => ['{"openapi":', 'invalid_openapi'];
         yield 'malformed YAML' => ['openapi: [', 'invalid_openapi'];
         yield 'unsupported version' => [self::document([], '3.2.0'), 'invalid_openapi'];
-        yield 'list of paths' => ['{"openapi":"3.0.3","info":{"title":"A","version":"1"},"paths":[]}', 'invalid_openapi'];
+        yield 'list of paths' => [
+            '{"openapi":"3.0.3","info":{"title":"A","version":"1"},"paths":[]}',
+            'invalid_openapi',
+        ];
         yield 'YAML alias' => ["openapi: 3.0.3\ninfo: &a {title: A, version: '1'}\npaths: *a", 'invalid_openapi'];
         yield 'external path' => [self::document(['/a' => ['$ref' => 'other.yaml#/paths']]), 'unsupported_path_item'];
         yield 'invalid ID' => [self::document(['/a' => ['get' => ['operationId' => false]]]), 'invalid_operation_id'];
@@ -138,7 +141,11 @@ final class OpenApiImporterTest extends TestCase
         (new Importer())->parse(json_encode($document, JSON_THROW_ON_ERROR));
     }
 
-    /** A rejected operation contributes only its name and a controlled reason. */
+    /**
+     * A rejected operation contributes only its name and a controlled reason.
+     *
+     * @param array<string, mixed> $attributes
+     */
     #[DataProvider('unsupportedOperations')]
     public function testUnsupportedOperation(string $path, array $attributes, string $reason): void
     {
@@ -152,7 +159,7 @@ final class OpenApiImporterTest extends TestCase
         self::assertSame('GET', $tools['fetch']['method']);
     }
 
-    /** @return iterable<string, array{string, array, string}> */
+    /** @return iterable<string, array{string, array<string, mixed>, string}> */
     public static function unsupportedOperations(): iterable
     {
         foreach (['//other.example.org/x', '/a/../b', '/a/%2E%2E/b', '/a?query=1', '/a#fragment', '/a\\b'] as $path) {
@@ -167,27 +174,60 @@ final class OpenApiImporterTest extends TestCase
         yield 'duplicate' => ['/a', ['parameters' => [$query, $query]], 'duplicate_parameter'];
         yield 'null required' => ['/a', ['parameters' => [$query + ['required' => null]]], 'unsupported_parameter'];
         yield 'invalid explode' => ['/a', ['parameters' => [$query + ['explode' => 'yes']]], 'unsupported_parameter'];
-        yield 'null body flag' => ['/a', ['requestBody' => ['required' => null] + self::body(['type' => 'string'])['requestBody']], 'unsupported_request_body'];
+        yield 'null body flag' => [
+            '/a',
+            ['requestBody' => ['required' => null] + self::body(['type' => 'string'])['requestBody']],
+            'unsupported_request_body',
+        ];
         yield 'reserved' => ['/a', ['parameters' => [$query + ['allowReserved' => true]]], 'unsupported_parameter'];
         yield 'ambiguous' => ['/a/{id}', [
             'parameters' => [$query, $parameter + ['in' => 'path', 'required' => true]],
         ], 'unsupported_parameter'];
-        yield 'external parameter' => ['/a', ['parameters' => [['$ref' => 'https://other.example.org']]], 'unsupported_reference'];
+        yield 'external parameter' => [
+            '/a',
+            ['parameters' => [['$ref' => 'https://other.example.org']]],
+            'unsupported_reference',
+        ];
         yield 'file request body' => ['/a', ['requestBody' => ['$ref' => './body.yaml']], 'unsupported_reference'];
-        yield 'missing reference' => ['/a', self::body(['$ref' => '#/components/schemas/Missing']), 'missing_component'];
+        yield 'missing reference' => [
+            '/a',
+            self::body(['$ref' => '#/components/schemas/Missing']),
+            'missing_component',
+        ];
         yield 'cycle' => ['/a', self::body(['$ref' => '#/components/schemas/Cycle']), 'unsupported_reference'];
-        yield 'sibling constraint' => ['/a', self::body(['$ref' => '#/components/schemas/Id', 'minLength' => 3]), 'unsupported_reference'];
-        yield 'unsupported keyword' => ['/a', self::body(['type' => 'string', 'pattern' => '^[a-z]$']), 'unsupported_upstream_schema'];
-        yield 'invalid shape' => ['/a', self::body(['type' => 'object', 'properties' => []]), 'unsupported_upstream_schema'];
+        yield 'sibling constraint' => [
+            '/a',
+            self::body(['$ref' => '#/components/schemas/Id', 'minLength' => 3]),
+            'unsupported_reference',
+        ];
+        yield 'unsupported keyword' => [
+            '/a',
+            self::body(['type' => 'string', 'pattern' => '^[a-z]$']),
+            'unsupported_upstream_schema',
+        ];
+        yield 'invalid shape' => [
+            '/a',
+            self::body(['type' => 'object', 'properties' => []]),
+            'unsupported_upstream_schema',
+        ];
     }
 
-    /** Wrap an input contract in an OpenAPI JSON request body. */
+    /**
+     * Wrap an input contract in an OpenAPI JSON request body.
+     *
+     * @param array<string, mixed> $schema
+     * @return array{requestBody: array{content: array{'application/json': array{schema: array<string, mixed>}}}}
+     */
     private static function body(array $schema): array
     {
         return ['requestBody' => ['content' => ['application/json' => ['schema' => $schema]]]];
     }
 
-    /** Keep an unused cyclic schema to check that references expand only as needed. */
+    /**
+     * Keep an unused cyclic schema to check that references expand only as needed.
+     *
+     * @param array<string, array<string, mixed>> $paths
+     */
     private static function document(array $paths, string $version = '3.0.3'): string
     {
         return json_encode([

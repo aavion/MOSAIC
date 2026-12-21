@@ -11,7 +11,11 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
 
-/** Exercise real League grants against local, temporary, encrypted storage. */
+/**
+ * Exercise real League grants against local, temporary, encrypted storage.
+ *
+ * @phpstan-import-type TokenResponse from Server
+ */
 final class ServerTest extends TestCase
 {
     private const RESOURCE = 'https://gateway.example.org/mcp';
@@ -32,7 +36,7 @@ final class ServerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         $this->key = base64_encode(random_bytes(32));
         $this->vault = new Vault($this->directory, $this->key);
         foreach (['client-a', 'client-b'] as $id) {
@@ -54,16 +58,25 @@ final class ServerTest extends TestCase
     public function testAuthorizationValidation(): void
     {
         $this->server->validate(self::QUERY, self::RESOURCE);
-        foreach ([
-            ['response_type' => 'token'], ['response_mode' => 'fragment'], ['state' => ''], ['scope' => 'mcp admin'],
-            ['client_id' => 'missing'], ['resource' => 'https://elsewhere.example.org'],
-            ['redirect_uri' => self::CALLBACK.' '], ['redirect_uri' => 'http://127.0.0.1:8001/callback'],
-            ['redirect_uri' => 'https://client.example.org/callback'], ['redirect_uri' => []],
-            ['code_challenge' => 'short'], ['code_challenge_method' => 'plain'],
-        ] as $change) {
+        foreach (
+            [
+                ['response_type' => 'token'],
+                ['response_mode' => 'fragment'],
+                ['state' => ''],
+                ['scope' => 'mcp admin'],
+                ['client_id' => 'missing'], ['resource' => 'https://elsewhere.example.org'],
+                ['redirect_uri' => self::CALLBACK . ' '], ['redirect_uri' => 'http://127.0.0.1:8001/callback'],
+                ['redirect_uri' => 'https://client.example.org/callback'], ['redirect_uri' => []],
+                ['code_challenge' => 'short'], ['code_challenge_method' => 'plain'],
+            ] as $change
+        ) {
             $this->reject(fn () => $this->server->validate($change + self::QUERY, self::RESOURCE));
         }
-        foreach (['resource', 'client_id', 'state', 'code_challenge_method', 'code_challenge', 'redirect_uri'] as $field) {
+        foreach (
+            [
+                'resource', 'client_id', 'state', 'code_challenge_method', 'code_challenge', 'redirect_uri'
+            ] as $field
+        ) {
             $query = self::QUERY;
             unset($query[$field]);
             $this->reject(fn () => $this->server->validate($query, self::RESOURCE));
@@ -84,11 +97,13 @@ final class ServerTest extends TestCase
     public function testExchange(): void
     {
         $form = $this->code();
-        foreach ([
-            ['code_verifier' => str_repeat('x', 43)], ['code_verifier' => ''], ['client_secret' => 'secret'],
-            ['client_id' => 'client-b'], ['redirect_uri' => 'http://127.0.0.1:8000/callback'],
-            ['resource' => self::RESOURCE.'/other'], ['scope' => 'admin'], ['code' => 'unknown'],
-        ] as $change) {
+        foreach (
+            [
+                ['code_verifier' => str_repeat('x', 43)], ['code_verifier' => ''], ['client_secret' => 'secret'],
+                ['client_id' => 'client-b'], ['redirect_uri' => 'http://127.0.0.1:8000/callback'],
+                ['resource' => self::RESOURCE . '/other'], ['scope' => 'admin'], ['code' => 'unknown'],
+            ] as $change
+        ) {
             $this->reject(fn () => $this->server->token($change + $form, self::RESOURCE));
         }
         $tokens = $this->server->token($form, self::RESOURCE);
@@ -98,7 +113,7 @@ final class ServerTest extends TestCase
         self::assertLessThanOrEqual(300, $tokens['expires_in']);
         self::assertStringNotContainsString('.', $tokens['access_token']);
         self::assertSame('session-id', $this->server->session($tokens['access_token'], self::RESOURCE));
-        self::assertNull($this->server->session($tokens['access_token'], self::RESOURCE.'/other'));
+        self::assertNull($this->server->session($tokens['access_token'], self::RESOURCE . '/other'));
         self::assertNull($this->server->session($tokens['refresh_token'], self::RESOURCE));
         $this->reject(fn () => $this->server->token($form, self::RESOURCE), 'invalid_grant');
         self::assertNull($this->server->session($tokens['access_token'], self::RESOURCE));
@@ -144,7 +159,7 @@ final class ServerTest extends TestCase
         $pending = $this->code();
         $tokens = $this->server->token($this->code(), self::RESOURCE);
         $new = base64_encode(random_bytes(32));
-        (new Vault($this->directory, $new.','.$this->key))->rotate();
+        (new Vault($this->directory, $new . ',' . $this->key))->rotate();
         $clock = new MockClock();
         $server = new Server(new Vault($this->directory, $new, $clock));
         $rotated = $server->token($this->refresh($tokens), self::RESOURCE);
@@ -156,12 +171,16 @@ final class ServerTest extends TestCase
         $this->reject(fn () => $server->token($this->refresh($rotated), self::RESOURCE), 'invalid_grant');
     }
 
-    /** Verify both success and error callback parameters. */
+    /**
+     * Verify both success and error callback parameters.
+     *
+     * @return array<string, string>
+     */
     private function redirect(bool $approved): array
     {
         $issuer = 'https://gateway.example.org';
         $redirect = $this->server->complete(self::QUERY, self::RESOURCE, 'session-id', $approved, $issuer);
-        self::assertStringStartsWith(self::CALLBACK.'&', $redirect);
+        self::assertStringStartsWith(self::CALLBACK . '&', $redirect);
         parse_str(parse_url($redirect, PHP_URL_QUERY), $params);
         self::assertSame(self::QUERY['state'], $params['state']);
         self::assertSame($issuer, $params['iss']);
@@ -169,7 +188,11 @@ final class ServerTest extends TestCase
         return $params;
     }
 
-    /** Build the form for a new consented code. */
+    /**
+     * Build the form for a new consented code.
+     *
+     * @return array<string, string>
+     */
     private function code(): array
     {
         return self::CLIENT + [
@@ -178,7 +201,12 @@ final class ServerTest extends TestCase
         ];
     }
 
-    /** Build a public client's refresh form. */
+    /**
+     * Build a public client's refresh form.
+     *
+     * @param TokenResponse $tokens
+     * @return array<string, string>
+     */
     private function refresh(array $tokens): array
     {
         return self::CLIENT + ['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh_token']];

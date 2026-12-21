@@ -108,7 +108,16 @@ final class CatalogRetentionTest extends TestCase
         $this->discovery->operations($service, $this->alex);
         $this->fixtures->largeCatalog = true;
         $rules = new DiscoveryOptions(0, false, ['item_*' => new Policy(), 'item_1' => new Policy(held: true)]);
-        $candidate = new Connection('git', 'git', 'git', $service->server, new Policy(), [], $service->credential, $rules);
+        $candidate = new Connection(
+            'git',
+            'git',
+            'git',
+            $service->server,
+            new Policy(),
+            [],
+            $service->credential,
+            $rules,
+        );
         try {
             $this->discovery->operations($candidate, $this->alex, refresh: true);
             self::fail('Discovery published an ambiguous listing.');
@@ -158,14 +167,27 @@ final class CatalogRetentionTest extends TestCase
             $http->setResponseFactory(new MockResponse('', ['http_code' => 403]));
         }
 
-        return new Discovery(new McpUpstream($http), new OpenApiUpstream($http), $this->cache,
-            new LockFactory(new InMemoryStore()), $this->clock);
+        return new Discovery(
+            new McpUpstream($http),
+            new OpenApiUpstream($http),
+            $this->cache,
+            new LockFactory(new InMemoryStore()),
+            $this->clock
+        );
     }
 
     /** Use synthetic rotating credentials and a stable service ID. */
     private function service(int $version, int $minutes = 0, bool $shared = false, string $id = 'git'): Connection
     {
-        return new Connection($id, $id, $id, 'https://git.example.org/mcp', new Policy(), [],
-            'secret-value-'.$version, new DiscoveryOptions($minutes, $shared, []));
+        return new Connection(
+            $id,
+            $id,
+            $id,
+            'https://git.example.org/mcp',
+            new Policy(),
+            [],
+            'secret-value-' . $version,
+            new DiscoveryOptions($minutes, $shared, [])
+        );
     }
 }

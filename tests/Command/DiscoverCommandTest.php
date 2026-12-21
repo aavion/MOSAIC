@@ -32,14 +32,20 @@ final class DiscoverCommandTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
-        (new Filesystem())->copy(__DIR__.'/../Fixtures/mcp.yaml', $this->directory.'/mcp.yaml');
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
+        (new Filesystem())->copy(__DIR__ . '/../Fixtures/mcp.yaml', $this->directory . '/mcp.yaml');
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         $clock = new MockClock();
         $cache = new ArrayAdapter();
         $http = (new Upstreams($clock))->client();
         $upstream = new McpUpstream($http);
-        $discovery = new Discovery($upstream, new OpenApiUpstream($http), $cache, new LockFactory(new InMemoryStore()), $clock);
+        $discovery = new Discovery(
+            $upstream,
+            new OpenApiUpstream($http),
+            $cache,
+            new LockFactory(new InMemoryStore()),
+            $clock
+        );
         $this->loader = new ConfigLoader(new YamlFiles($this->directory, $cache), 'mcp.yaml');
         $this->tester = new CommandTester(new DiscoverCommand($this->loader, $discovery));
     }
@@ -67,8 +73,11 @@ final class DiscoverCommandTest extends TestCase
         $this->addSelectors("    tools: [{match: 'list_*', state: hold}]\n");
         $result = $this->tester->run(self::INPUT);
         self::assertSame(0, $result->statusCode);
-        self::assertSame(['tools' => [['name' => 'list_issues', 'state' => 'hold']]], Yaml::parse($result->getOutput()));
-        file_put_contents($this->directory.'/tools.yaml', $result->getOutput());
+        self::assertSame(
+            ['tools' => [['name' => 'list_issues', 'state' => 'hold']]],
+            Yaml::parse($result->getOutput())
+        );
+        file_put_contents($this->directory . '/tools.yaml', $result->getOutput());
         $this->addSelectors("    tools: [{file: tools.yaml}]\n");
         $options = $this->loader->load()->connections['git']->discovery;
         self::assertTrue($options->select('list_issues')->held);
@@ -88,19 +97,19 @@ final class DiscoverCommandTest extends TestCase
     public function testOfflineValidation(): void
     {
         $validate = new CommandTester(new ValidateCommand($this->loader, new Importer()));
-        $file = $this->directory.'/mcp.yaml';
+        $file = $this->directory . '/mcp.yaml';
         $config = str_replace('type: mcp', 'type: openapi', file_get_contents($file));
         file_put_contents($file, $config);
         self::assertSame(0, $validate->run([])->statusCode);
 
-        $spec = $this->directory.'/api.yaml';
-        file_put_contents($file, $config."    specs: api.yaml\n");
+        $spec = $this->directory . '/api.yaml';
+        file_put_contents($file, $config . "    specs: api.yaml\n");
         file_put_contents($spec, 'invalid: document');
         $failure = $validate->run([]);
         self::assertSame(1, $failure->statusCode);
         self::assertStringContainsString('api.yaml: invalid_openapi', $failure->getOutput());
 
-        $original = file_get_contents(__DIR__.'/../../docs/examples/issues.yaml');
+        $original = file_get_contents(__DIR__ . '/../../docs/examples/issues.yaml');
         file_put_contents($spec, str_replace('maxLength: 160', 'pattern: abc', $original));
         $warning = $validate->run([]);
         self::assertSame(0, $warning->statusCode);
@@ -112,11 +121,15 @@ final class DiscoverCommandTest extends TestCase
     /** Diagnostics respect selection and policy even when a contract cannot be imported. */
     public function testReportAndChangedContracts(): void
     {
-        $spec = $this->directory.'/api.yaml';
-        $original = file_get_contents(__DIR__.'/../../docs/examples/issues.yaml');
+        $spec = $this->directory . '/api.yaml';
+        $original = file_get_contents(__DIR__ . '/../../docs/examples/issues.yaml');
         file_put_contents($spec, $original);
-        $config = str_replace('type: mcp', "type: openapi\n    specs: api.yaml", file_get_contents($this->directory.'/mcp.yaml'));
-        file_put_contents($this->directory.'/mcp.yaml', $config);
+        $config = str_replace(
+            'type: mcp',
+            "type: openapi\n    specs: api.yaml",
+            file_get_contents($this->directory . '/mcp.yaml')
+        );
+        file_put_contents($this->directory . '/mcp.yaml', $config);
         $this->tester->run(self::INPUT);
         file_put_contents($spec, str_replace('maxLength: 160', 'maxLength: 80', $original));
         $diff = $this->tester->run(self::INPUT + ['--diff' => true, '--dry-run' => true]);
@@ -126,7 +139,10 @@ final class DiscoverCommandTest extends TestCase
         $data = json_decode($report->getOutput(), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(['gh_list_issues'], array_column($data['tools'], 'name'));
         self::assertSame([['name' => 'create_issue', 'reason' => 'unsupported_upstream_schema']], $data['unsupported']);
-        file_put_contents($this->directory.'/mcp.yaml', $config."    tools: [{name: create_issue, policy: hidden}, {name: list_issues}]\n");
+        file_put_contents(
+            $this->directory . '/mcp.yaml',
+            $config . "    tools: [{name: create_issue, policy: hidden}, {name: list_issues}]\n"
+        );
         $safe = $this->tester->run(self::INPUT + ['--report' => true]);
         self::assertSame(0, $safe->statusCode);
         self::assertSame([], Yaml::parse($safe->getOutput())['unsupported']);
@@ -136,6 +152,9 @@ final class DiscoverCommandTest extends TestCase
     /** Replace the selector section in the temporary fixture. */
     private function addSelectors(string $selectors): void
     {
-        file_put_contents($this->directory.'/mcp.yaml', file_get_contents(__DIR__.'/../Fixtures/mcp.yaml').$selectors);
+        file_put_contents(
+            $this->directory . '/mcp.yaml',
+            file_get_contents(__DIR__ . '/../Fixtures/mcp.yaml') . $selectors
+        );
     }
 }

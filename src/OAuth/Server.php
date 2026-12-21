@@ -14,7 +14,13 @@ use League\OAuth2\Server\RequestTypes\AuthorizationRequestInterface;
 use Nyholm\Psr7\Response;
 use Nyholm\Psr7\ServerRequest;
 
-/** Delegate the downstream public-client grants to League. Each invocation gets fresh repository state. */
+/**
+ * Delegate the downstream public-client grants to League. Each invocation gets fresh repository state.
+ *
+ * @phpstan-type TokenResponse array{
+ *     access_token: string, token_type: string, expires_in: int, refresh_token: string, scope: string
+ * }
+ */
 final readonly class Server
 {
     private GrantStore $grants;
@@ -24,13 +30,21 @@ final readonly class Server
         $this->grants = new GrantStore($vault);
     }
 
-    /** Reject an untrusted callback or unsupported request before asking anyone to log in. */
+    /**
+     * Reject an untrusted callback or unsupported request before asking anyone to log in.
+     *
+     * @param array<string, mixed> $query
+     */
     public function validate(#[\SensitiveParameter] array $query, string $resource): void
     {
         $this->authorization($query, $resource);
     }
 
-    /** Revalidate after consent and return a redirect to the registered callback only. */
+    /**
+     * Revalidate after consent and return a redirect to the registered callback only.
+     *
+     * @param array<string, string> $query
+     */
     public function complete(
         #[\SensitiveParameter] array $query,
         string $resource,
@@ -59,10 +73,13 @@ final readonly class Server
             $this->grants->authorize($params['code'], $query, $sessionId, $key, $tokens);
         }
 
-        return null === $issuer ? $location : $location.'&iss='.rawurlencode($issuer);
+        return null === $issuer ? $location : $location . '&iss=' . rawurlencode($issuer);
     }
 
-    /** @return array{AuthorizationServer, AuthorizationRequestInterface, Key, Tokens} */
+    /**
+     * @param array<string, mixed> $query
+     * @return array{AuthorizationServer, AuthorizationRequestInterface, Key, Tokens}
+     */
     private function authorization(#[\SensitiveParameter] array $query, string $resource): array
     {
         $registry = Registry::forRequest($this->vault, $query, $resource);
@@ -70,9 +87,11 @@ final readonly class Server
         if ('code' !== ($query['response_type'] ?? null)) {
             throw new OAuthFailure('unsupported_response_type');
         }
-        if ('query' !== ($query['response_mode'] ?? 'query') || '' === ($query['state'] ?? '')
+        if (
+            'query' !== ($query['response_mode'] ?? 'query') || '' === ($query['state'] ?? '')
             || 'S256' !== ($query['code_challenge_method'] ?? null)
-            || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $query['code_challenge'] ?? '')) {
+            || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $query['code_challenge'] ?? '')
+        ) {
             throw new OAuthFailure('invalid_request');
         }
 
@@ -88,7 +107,10 @@ final readonly class Server
         return [$server, $request, $key, $tokens];
     }
 
-    /** @return array{access_token: string, token_type: string, expires_in: int, refresh_token: string, scope: string} */
+    /**
+     * @param array<string, string> $form
+     * @return TokenResponse
+     */
     public function token(#[\SensitiveParameter] array $form, string $resource): array
     {
         $registry = Registry::forRequest($this->vault, $form, $resource);

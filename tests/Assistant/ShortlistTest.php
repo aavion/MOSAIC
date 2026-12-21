@@ -26,15 +26,22 @@ use Symfony\Component\HttpClient\Response\JsonMockResponse;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
-/** Run discovery and model selection independently. A matching name is never an instruction to call it. */
+/**
+ * Run discovery and model selection independently. A matching name is never an instruction to call it.
+ *
+ * @phpstan-import-type CatalogData from Assistant
+ */
 final class ShortlistTest extends TestCase
 {
     private Upstreams $fixtures;
     private Discovery $discovery;
     private MockHttpClient $http;
     private Assistant $assistant;
+    /** @var list<string> */
     private array $selection = [];
+    /** @var list<array{role: string, content: string}> */
     private array $messages;
+    /** @var CatalogData */
     private array $payload;
 
     protected function setUp(): void
@@ -42,8 +49,13 @@ final class ShortlistTest extends TestCase
         $clock = new MockClock();
         $this->fixtures = new Upstreams($clock);
         $upstream = $this->fixtures->client();
-        $this->discovery = new Discovery(new McpUpstream($upstream), new OpenApiUpstream($upstream),
-            new ArrayAdapter(), new LockFactory(new InMemoryStore()), $clock);
+        $this->discovery = new Discovery(
+            new McpUpstream($upstream),
+            new OpenApiUpstream($upstream),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $clock
+        );
         $this->http = new MockHttpClient($this->reply(...));
         $this->assistant = new Assistant(new ModelClient($this->http));
     }
@@ -60,9 +72,12 @@ final class ShortlistTest extends TestCase
         self::assertFalse($reply['partial']);
         self::assertFalse($this->payload['partial']);
         self::assertSame('gh_item_1001', $reply['recommendations'][0]['tool']);
-        $names = array_map(static fn (int $id): string => 'gh_item_'.$id, range(1, 1001));
+        $names = array_map(static fn (int $id): string => 'gh_item_' . $id, range(1, 1001));
         self::assertEqualsCanonicalizing($names, array_column($this->payload['tools'], 'name'));
-        self::assertSame(array_fill(0, 1001, ['type' => 'object']), array_column($this->payload['tools'], 'inputSchema'));
+        self::assertSame(
+            array_fill(0, 1001, ['type' => 'object']),
+            array_column($this->payload['tools'], 'inputSchema')
+        );
         self::assertSame(['system', 'user', 'user'], array_column($this->messages, 'role'));
         self::assertSame($first, $this->messages[2]['content']);
         $prefix = array_slice($this->messages, 0, 2);
@@ -114,8 +129,10 @@ final class ShortlistTest extends TestCase
     /** A fully restricted service can disclose an explicit denial without probing remote credentials. */
     public function testDeniedService(): void
     {
-        $catalog = $this->catalog(['create_issue' => new Policy(), 'list_issues' => new Policy(Decision::Hidden)],
-            service: new Policy(permit: ['maintainers']));
+        $catalog = $this->catalog(
+            ['create_issue' => new Policy(), 'list_issues' => new Policy(Decision::Hidden)],
+            service: new Policy(permit: ['maintainers'])
+        );
         self::assertSame([], $catalog->services);
         $this->selection = ['gh_create_issue'];
         $answer = $this->assistant->ask($catalog, 'Publish a bug report');
@@ -127,8 +144,12 @@ final class ShortlistTest extends TestCase
     /** A hidden service and a missing selector never expose a configured summary. */
     public function testHiddenAndAbsent(): void
     {
-        foreach ([$this->catalog(['create_issue' => new Policy()], service: new Policy(Decision::Hidden)),
-            $this->catalog(['other' => new Policy(Decision::Deny)])] as $catalog) {
+        foreach (
+            [
+                $this->catalog(['create_issue' => new Policy()], service: new Policy(Decision::Hidden)),
+                $this->catalog(['other' => new Policy(Decision::Deny)])
+            ] as $catalog
+        ) {
             $this->assistant->ask($catalog, 'Publish a bug report');
             self::assertSame([], $this->payload['tools']);
         }
@@ -146,26 +167,48 @@ final class ShortlistTest extends TestCase
         self::assertStringNotContainsString('example.org', serialize($this->payload));
     }
 
-    /** Use the same connection and principal across changes to local disclosure rules. */
+    /**
+     * Use the same connection and principal across changes to local disclosure rules.
+     *
+     * @param array<string, Policy> $selectors
+     */
     private function catalog(array $selectors, ?int $limit = null, Policy $service = new Policy()): Catalog
     {
-        $settings = new AssistantSettings('https://model.example.org/ask', 'fixture',
+        $settings = new AssistantSettings(
+            'https://model.example.org/ask',
+            'fixture',
             deniedSummaries: ['gh_create_issue' => 'Publish bug reports', 'gh_list_issues' => 'Browse reports'],
-            maxCandidates: $limit);
-        $git = new Connection('git', 'Git', 'gh', 'https://git.example.org/mcp', $service, [], null,
-            new DiscoveryOptions(0, false, $selectors));
+            maxCandidates: $limit
+        );
+        $git = new Connection(
+            'git',
+            'Git',
+            'gh',
+            'https://git.example.org/mcp',
+            $service,
+            [],
+            null,
+            new DiscoveryOptions(0, false, $selectors)
+        );
         $config = new GatewayConfig([], ['git' => $git], Decision::Permit, [], assistant: $settings);
 
         return new Catalog(new Principal('test', 'Test', []), $config, $this->discovery);
     }
 
-    /** Capture exactly the data available to a model making a selection. */
+    /**
+     * Capture exactly the data available to a model making a selection.
+     *
+     * @param array{body: string, ...} $options
+     */
     private function reply(string $method, string $url, array $options): JsonMockResponse
     {
         $body = json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR);
         $this->messages = $body['messages'];
         $this->payload = json_decode($this->messages[1]['content'], true, flags: JSON_THROW_ON_ERROR);
-        $content = json_encode(['answer' => 'Example answer.', 'recommendations' => $this->selection], JSON_THROW_ON_ERROR);
+        $content = json_encode(
+            ['answer' => 'Example answer.', 'recommendations' => $this->selection],
+            JSON_THROW_ON_ERROR
+        );
 
         return new JsonMockResponse(['choices' => [[
             'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => $content],

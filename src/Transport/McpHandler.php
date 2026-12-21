@@ -38,7 +38,8 @@ final readonly class McpHandler implements ToolHandlerInterface
         }
 
         // Text-only clients also need workflow progress and the personal credential setup action.
-        $text = $failed && !in_array($data['error'], ['workflow_failed', 'credentials_required', 'credentials_rejected'], true)
+        $text = $failed
+            && !in_array($data['error'], ['workflow_failed', 'credentials_required', 'credentials_rejected'], true)
             ? $data['error']
             : json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 

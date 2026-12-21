@@ -84,7 +84,9 @@ final class Disclosure
     public function check(#[\SensitiveParameter] string $json, bool $response = false): void
     {
         if (CredentialPlan::echoed($json, $this->secrets)) {
-            throw $response ? new ToolFailure('invalid_assistant_response', 502) : new ToolFailure('unsafe_assistant_input');
+            throw $response
+                ? new ToolFailure('invalid_assistant_response', 502)
+                : new ToolFailure('unsafe_assistant_input');
         }
     }
 }

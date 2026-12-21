@@ -11,7 +11,10 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /** Rotate stored entries after installing a key ring containing the new key and all previous keys. */
-#[AsCommand(name: 'mosaic:vault:rotate', description: 'Verify vault records and encrypt previous-key entries with the first configured key.')]
+#[AsCommand(
+    name: 'mosaic:vault:rotate',
+    description: 'Verify vault records and encrypt previous-key entries with the first configured key.'
+)]
 final readonly class VaultRotateCommand
 {
     public function __construct(private Vault $vault)
@@ -24,7 +27,7 @@ final readonly class VaultRotateCommand
         try {
             $changed = $this->vault->rotate();
         } catch (StorageFailure $error) {
-            $io->error('Vault rotation failed. Keep all keys and retry. '.$error->getMessage());
+            $io->error('Vault rotation failed. Keep all keys and retry. ' . $error->getMessage());
 
             return Command::FAILURE;
         }

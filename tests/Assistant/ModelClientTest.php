@@ -42,7 +42,7 @@ final class ModelClientTest extends TestCase
         self::assertSame(self::PROMPT, $options['body']);
         self::assertContains('Accept: application/json', $options['headers']);
         self::assertContains('Content-Type: application/json', $options['headers']);
-        self::assertContains('Authorization: Bearer '.self::KEY, $options['headers']);
+        self::assertContains('Authorization: Bearer ' . self::KEY, $options['headers']);
         self::assertSame(0, $options['max_redirects']);
         self::assertSame(1.5, $options['max_duration']);
         self::assertSame(1.5, $options['timeout']);
@@ -68,7 +68,11 @@ final class ModelClientTest extends TestCase
         $http = new MockHttpClient();
         $settings = new AssistantSettings(self::URL, 'fixture', maxPromptBytes: 4096);
         try {
-            (new ModelClient($http))->complete($settings, str_pad(self::PROMPT, $settings->maxPromptBytes + 1), new Deadline());
+            (new ModelClient($http))->complete(
+                $settings,
+                str_pad(self::PROMPT, $settings->maxPromptBytes + 1),
+                new Deadline()
+            );
             self::fail('Expected rejection before transport.');
         } catch (ToolFailure $error) {
             self::assertSame(413, $error->status);
@@ -103,15 +107,22 @@ final class ModelClientTest extends TestCase
             ]);
             $this->assertFailure($response, 'assistant_unavailable');
         }
-        $this->assertFailure(new MockResponse('', ['error' => 'private '.self::KEY]), 'assistant_unavailable');
-        $this->assertFailure(new MockResponse(['partial', new TransportException('private '.self::KEY)]), 'assistant_unavailable');
+        $this->assertFailure(new MockResponse('', ['error' => 'private ' . self::KEY]), 'assistant_unavailable');
+        $this->assertFailure(
+            new MockResponse(['partial', new TransportException('private ' . self::KEY)]),
+            'assistant_unavailable'
+        );
         $this->assertFailure(new MockResponse(['']), 'assistant_unavailable');
     }
 
     /** Stop before the next chunk and never return a partially received reply. */
     public function testOversize(): void
     {
-        $this->assertFailure(new MockResponse([str_repeat(' ', 65536), 'x', new TransportException('unexpected read')]));
+        $this->assertFailure(new MockResponse([
+            str_repeat(' ', 65536),
+            'x',
+            new TransportException('unexpected read')
+        ]));
     }
 
     /** Reject ambiguous, incomplete, non-textual or unsafe provider envelopes. */
@@ -132,21 +143,26 @@ final class ModelClientTest extends TestCase
         yield 'key in metadata' => [json_encode(['model' => self::KEY, 'choices' => [self::CHOICE]])];
         yield 'provider tool calls' => [json_encode(['tool_calls' => [['id' => 1]], 'choices' => [self::CHOICE]])];
         yield 'provider error' => [json_encode(['error' => 'private', 'choices' => [self::CHOICE]])];
-        foreach ([
-            'unexpected index' => ['index' => 1], 'truncated' => ['finish_reason' => 'length'],
-            'missing termination' => ['finish_reason' => null], 'function' => ['finish_reason' => 'function_call'],
-            'unexpected function' => ['function_call' => ['name' => 'other']],
-            'delta' => ['delta' => self::MESSAGE], 'empty message' => ['message' => null],
-        ] as $case => $change) {
+        foreach (
+            [
+                'unexpected index' => ['index' => 1], 'truncated' => ['finish_reason' => 'length'],
+                'missing termination' => ['finish_reason' => null], 'function' => ['finish_reason' => 'function_call'],
+                'unexpected function' => ['function_call' => ['name' => 'other']],
+                'delta' => ['delta' => self::MESSAGE], 'empty message' => ['message' => null],
+            ] as $case => $change
+        ) {
             yield $case => [json_encode(['choices' => [$change + self::CHOICE]])];
         }
-        foreach ([
-            'message error' => ['error' => 'private'],
-            'wrong role' => ['role' => 'user'], 'whitespace' => ['content' => " \n\t\u{00a0}"],
-            'missing text' => ['content' => null], 'structured' => ['content' => ['text']],
-            'function call' => ['function_call' => ['name' => 'run']], 'refusal' => ['refusal' => 'blocked'],
-            'tool calls' => ['tool_calls' => [['type' => 'function']]], 'escaped key' => ['content' => 'Bearer '.self::KEY],
-        ] as $case => $change) {
+        foreach (
+            [
+                'message error' => ['error' => 'private'],
+                'wrong role' => ['role' => 'user'], 'whitespace' => ['content' => " \n\t\u{00a0}"],
+                'missing text' => ['content' => null], 'structured' => ['content' => ['text']],
+                'function call' => ['function_call' => ['name' => 'run']], 'refusal' => ['refusal' => 'blocked'],
+                'tool calls' => ['tool_calls' => [['type' => 'function']]],
+                'escaped key' => ['content' => 'Bearer ' . self::KEY],
+            ] as $case => $change
+        ) {
             yield $case => [json_encode(['choices' => [['message' => $change + self::MESSAGE] + self::CHOICE]])];
         }
     }

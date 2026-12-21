@@ -8,6 +8,7 @@ use App\Access\Decision;
 use App\Access\Principal;
 use App\Catalog\Connection;
 use App\Catalog\Entry;
+use App\Catalog\Operation;
 use App\Configuration\ConfigLoader;
 use App\Configuration\InvalidConfiguration;
 use App\Credentials\Resolver;
@@ -21,12 +22,27 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Yaml\Yaml;
 
-/** Export a local principal's visible MCP and OpenAPI selectors for review in Semaphore. */
+/**
+ * Export a local principal's visible MCP and OpenAPI selectors for review in Semaphore.
+ *
+ * @phpstan-import-type ToolDescription from Entry
+ * @phpstan-type Selector array{
+ *     name: string, permit?: list<string>, deny?: list<string>, policy?: string, state?: 'hold'
+ * }
+ * @phpstan-type Changes array{added: list<string>, removed: list<string>, changed: list<string>}
+ * @phpstan-type Unsupported list<array{name: string, reason: string}>
+ * @phpstan-type Listing Changes|array{tools: list<Selector>}|array{
+ *     tools: list<ToolDescription>, unsupported: Unsupported
+ * }|array{candidates: list<array{name: string}>, unsupported: Unsupported}
+ */
 #[AsCommand(name: 'mosaic:discover', description: 'Refresh and export visible MCP and OpenAPI tools for a local user.')]
 final readonly class DiscoverCommand
 {
-    public function __construct(private ConfigLoader $config, private Discovery $discovery, private ?Resolver $resolver = null)
-    {
+    public function __construct(
+        private ConfigLoader $config,
+        private Discovery $discovery,
+        private ?Resolver $resolver = null,
+    ) {
     }
 
     /** Only the default single-service export is a tool file. Reports are for operator review. */
@@ -55,27 +71,36 @@ final readonly class DiscoverCommand
 
         try {
             $data = $this->export($service, $user, $modes[0] ?? 'selectors', $dryRun);
-        } catch (InvalidConfiguration|ToolFailure|StorageFailure $error) {
+        } catch (InvalidConfiguration | ToolFailure | StorageFailure $error) {
             $output->writeln($error->getMessage(), OutputInterface::OUTPUT_RAW);
 
             return Command::FAILURE;
         }
-        $output->writeln('json' === $format
-            ? json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)
-            : rtrim(Yaml::dump($data, 6, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP)), OutputInterface::OUTPUT_RAW);
+        $output->writeln(
+            'json' === $format
+                ? json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)
+                : rtrim(Yaml::dump($data, 6, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE | Yaml::DUMP_OBJECT_AS_MAP)),
+            OutputInterface::OUTPUT_RAW
+        );
 
         return Command::SUCCESS;
     }
 
-    /** A deployment must not silently interpret an unavailable service as an empty catalog. */
+    /**
+     * A deployment must not silently interpret an unavailable service as an empty catalog.
+     *
+     * @return Listing|array<string, Listing>
+     */
     private function export(?string $service, string $user, string $mode, bool $dryRun): array
     {
         $config = $this->config->load();
         $caller = $config->principal($user);
         $data = [];
         foreach ($config->connections as $target) {
-            if ((null !== $service && $service !== $target->id)
-                || !$target->discovery?->visible($caller, $target->policy, $config->default)) {
+            if (
+                (null !== $service && $service !== $target->id)
+                || !$target->discovery?->visible($caller, $target->policy, $config->default)
+            ) {
                 continue;
             }
 
@@ -91,12 +116,23 @@ final readonly class DiscoverCommand
             $data[$target->id] = $this->listing($target, $caller, $config->default, $mode, $dryRun);
         }
 
-        return null === $service ? $data : ($data[$service] ?? throw new InvalidConfiguration('Unknown or unavailable discovery service.'));
+        return null === $service
+            ? $data
+            : ($data[$service] ?? throw new InvalidConfiguration('Unknown or unavailable discovery service.'));
     }
 
-    /** Compare selected tools with the existing snapshot or review unselected names independently. */
-    private function listing(Connection $target, Principal $caller, Decision $default, string $mode, bool $dryRun): array
-    {
+    /**
+     * Compare selected tools with the existing snapshot or review unselected names independently.
+     *
+     * @return Listing
+     */
+    private function listing(
+        Connection $target,
+        Principal $caller,
+        Decision $default,
+        string $mode,
+        bool $dryRun,
+    ): array {
         if ('candidates' === $mode) {
             return $this->discovery->candidates($target, $caller);
         }
@@ -115,7 +151,10 @@ final readonly class DiscoverCommand
         };
     }
 
-    /** @return array<string, Entry> Entries indexed by the original upstream name. */
+    /**
+     * @param array<string, Operation> $tools
+     * @return array<array-key, Entry> Entries indexed by the original upstream name.
+     */
     private function visible(Connection $service, Principal $caller, Decision $default, array $tools): array
     {
         $entries = [];
@@ -129,7 +168,13 @@ final readonly class DiscoverCommand
         return $entries;
     }
 
-    /** Compare mappings as well as names, without printing private paths or credentials. */
+    /**
+     * Compare mappings as well as names, without printing private paths or credentials.
+     *
+     * @param array<array-key, Entry> $before
+     * @param array<array-key, Entry> $after
+     * @return Changes
+     */
     private function changes(array $before, array $after): array
     {
         $changed = [];
@@ -159,7 +204,12 @@ final readonly class DiscoverCommand
         return is_array($value) ? array_map($this->canonical(...), $value) : $value;
     }
 
-    /** Preserve each matching tool rule so a reviewed export cannot widen its scope. */
+    /**
+     * Preserve each matching tool rule so a reviewed export cannot widen its scope.
+     *
+     * @param array<array-key, Entry> $entries
+     * @return array{tools: list<Selector>}
+     */
     private function selectors(array $entries): array
     {
         if (!$entries) {

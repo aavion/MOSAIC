@@ -40,7 +40,12 @@ final class OpenIdProvider
         ], $key, 'RS256', 'one');
         $this->responses->append(
             self::json(self::METADATA),
-            self::json(['access_token' => 'identity-token', 'token_type' => 'Bearer', 'id_token' => $id, 'expires_in' => 3600]),
+            self::json([
+                'access_token' => 'identity-token',
+                'token_type' => 'Bearer',
+                'id_token' => $id,
+                'expires_in' => 3600,
+            ]),
             self::json(['keys' => [[
                 'kty' => 'RSA', 'use' => 'sig', 'kid' => 'one',
                 'n' => JWT::urlsafeB64Encode($public['n']), 'e' => JWT::urlsafeB64Encode($public['e']),
@@ -53,7 +58,11 @@ final class OpenIdProvider
     /** Simulate a provider that implements authorization code but has no exchange endpoint support. */
     public function unsupportedExchange(): void
     {
-        $this->responses->append(new Response(400, ['Content-Type' => 'application/json'], '{"error":"unsupported_grant_type"}'));
+        $this->responses->append(new Response(
+            400,
+            ['Content-Type' => 'application/json'],
+            '{"error":"unsupported_grant_type"}',
+        ));
     }
 
     /** A later UserInfo request sees a revoked group and no dedicated token. */
@@ -62,7 +71,11 @@ final class OpenIdProvider
         $this->responses->append(self::json(self::METADATA), self::json(['sub' => 'alex-1', 'groups' => []]));
     }
 
-    /** Produce a synthetic JSON provider response. */
+    /**
+     * Produce a synthetic JSON provider response.
+     *
+     * @param array<string, string|int|list<string|array<string, string>>> $data
+     */
     private static function json(array $data): Response
     {
         return new Response(200, ['Content-Type' => 'application/json'], json_encode($data, JSON_THROW_ON_ERROR));

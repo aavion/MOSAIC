@@ -21,11 +21,15 @@ use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
 
-/** Exercise the browser boundary with a synthetic local key and a cached browser login. */
+/**
+ * Exercise the browser boundary with a synthetic local key and a cached browser login.
+ *
+ * @phpstan-type Submission array<string, string|list<string>>
+ */
 final class CredentialControllerTest extends WebTestCase
 {
     private const ORIGIN = 'https://gateway.example.org';
-    private const URL = self::ORIGIN.'/credentials';
+    private const URL = self::ORIGIN . '/credentials';
 
     private string $path;
     private KernelBrowser $client;
@@ -33,16 +37,17 @@ final class CredentialControllerTest extends WebTestCase
     private Connection $service;
     private Principal $local;
     private PersonalTokens $tokens;
+    /** @var array{service: string, key: string, token: string, code: string, csrf?: string|null} */
     private array $fields;
 
     protected function setUp(): void
     {
-        $this->path = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(8));
+        $this->path = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(8));
         (new Filesystem())->mkdir($this->path);
         $key = bin2hex(random_bytes(24));
         $_SERVER['TEST_CREDENTIAL_HASH'] = hash('sha256', $key);
         $_SERVER['TEST_PROVIDER_SECRET'] = 'synthetic';
-        file_put_contents($this->path.'/gateway.yaml', <<<'YAML'
+        file_put_contents($this->path . '/gateway.yaml', <<<'YAML'
             settings:
               public_url: https://gateway.example.org
               oauth:
@@ -63,9 +68,9 @@ final class CredentialControllerTest extends WebTestCase
                 auth: {type: bearer, providers: [{type: personal}]}
                 tools: [{name: fetch, description: Fetch, method: GET, path: /fetch}]
             YAML);
-        $this->client = self::createClient([], ['REMOTE_ADDR' => '192.0.2.'.random_int(1, 254)]);
+        $this->client = self::createClient([], ['REMOTE_ADDR' => '192.0.2.' . random_int(1, 254)]);
         $this->client->disableReboot();
-        $vault = new Vault($this->path.'/data', base64_encode(random_bytes(32)));
+        $vault = new Vault($this->path . '/data', base64_encode(random_bytes(32)));
         $loader = new ConfigLoader(new YamlFiles($this->path, new ArrayAdapter()), 'gateway.yaml', $vault);
         self::getContainer()->set(Vault::class, $vault);
         self::getContainer()->set(ConfigLoader::class, $loader);
@@ -73,7 +78,12 @@ final class CredentialControllerTest extends WebTestCase
         $this->service = $this->config->connections['api'];
         $this->local = $this->config->principal('user');
         $this->tokens = self::getContainer()->get(PersonalTokens::class);
-        $this->fields = ['service' => 'api', 'key' => $key, 'token' => 'private-token', 'code' => $this->tokens->start($this->local, $this->service)];
+        $this->fields = [
+            'service' => 'api',
+            'key' => $key,
+            'token' => 'private-token',
+            'code' => $this->tokens->start($this->local, $this->service)
+        ];
     }
 
     protected function tearDown(): void
@@ -106,12 +116,22 @@ final class CredentialControllerTest extends WebTestCase
         self::assertFalse($this->user('credentials')['services'][0]['stored']);
     }
 
-    /** Use the public user tool without putting any upstream token into a tool argument or result. */
+    /**
+     * Use the public user tool without putting any upstream token into a tool argument or result.
+     *
+     * @return array{
+     *     url?: string, code?: string, expires_in?: int, services?: list<array{stored: bool, ...}>, deleted?: bool, ...
+     * }
+     */
     private function user(string $action): array
     {
         $args = 'credentials' === $action ? [] : ['service' => 'api'];
-        $this->client->jsonRequest('POST', self::ORIGIN.'/api/user', ['action' => $action] + $args,
-            ['HTTP_AUTHORIZATION' => 'Bearer '.$this->fields['key']]);
+        $this->client->jsonRequest(
+            'POST',
+            self::ORIGIN . '/api/user',
+            ['action' => $action] + $args,
+            ['HTTP_AUTHORIZATION' => 'Bearer ' . $this->fields['key']]
+        );
         self::assertResponseIsSuccessful();
         self::assertStringNotContainsString($this->fields['token'], (string) $this->client->getResponse());
 
@@ -123,7 +143,9 @@ final class CredentialControllerTest extends WebTestCase
     {
         $owner = new Principal('user', 'Owner', [], 'https://id.example.org');
         $id = self::getContainer()->get(Sessions::class)->open($owner, $this->config);
-        $this->client->getCookieJar()->set(new Cookie(Sessions::COOKIE, $id, null, '/', 'gateway.example.org', true, true));
+        $this->client->getCookieJar()->set(
+            new Cookie(Sessions::COOKIE, $id, null, '/', 'gateway.example.org', true, true)
+        );
         $this->fields['code'] = $this->tokens->start($owner, $this->service);
         $this->open();
         $this->post(['key' => 'incorrect']);
@@ -140,13 +162,19 @@ final class CredentialControllerTest extends WebTestCase
     #[TestWith(['hold', 200])]
     public function testAccessChange(string $policy, int $status): void
     {
-        foreach (['http://gateway.example.org/credentials', 'https://other.example.org/credentials', self::URL.'?key=test'] as $url) {
+        foreach (
+            [
+                'http://gateway.example.org/credentials',
+                'https://other.example.org/credentials',
+                self::URL . '?key=test'
+            ] as $url
+        ) {
             $this->client->request('GET', $url);
             self::assertResponseStatusCodeSame(404);
         }
         $this->open();
-        $path = $this->path.'/gateway.yaml';
-        file_put_contents($path, str_replace('policy: permit', 'policy: '.$policy, file_get_contents($path)));
+        $path = $this->path . '/gateway.yaml';
+        file_put_contents($path, str_replace('policy: permit', 'policy: ' . $policy, file_get_contents($path)));
         $this->post();
         self::assertResponseStatusCodeSame($status);
         if ('hold' === $policy) {
@@ -155,7 +183,7 @@ final class CredentialControllerTest extends WebTestCase
         self::assertNull($this->tokens->get($this->local, $this->service));
     }
 
-    /** @return iterable<string,array{array,array,int}> */
+    /** @return iterable<string, array{Submission, array<string, string>, int}> */
     public static function invalidForms(): iterable
     {
         yield 'origin' => [[], ['HTTP_ORIGIN' => 'https://other.example.org'], 403];
@@ -170,7 +198,12 @@ final class CredentialControllerTest extends WebTestCase
         yield 'invalid credential' => [['token' => "bad\rheader"], [], 400];
     }
 
-    /** Reject malformed submissions without storing any credential. */
+    /**
+     * Reject malformed submissions without storing any credential.
+     *
+     * @param Submission $fields
+     * @param array<string, string> $headers
+     */
     #[DataProvider('invalidForms')]
     public function testInvalidForm(array $fields, array $headers, int $status): void
     {
@@ -194,7 +227,12 @@ final class CredentialControllerTest extends WebTestCase
         $this->fields['csrf'] = $page->filterXPath('//input[@name="csrf"]')->attr('value');
     }
 
-    /** No private field can appear in the response body or headers. */
+    /**
+     * No private field can appear in the response body or headers.
+     *
+     * @param Submission $fields
+     * @param array<string, string> $headers
+     */
     private function post(array $fields = [], array $headers = []): void
     {
         $this->client->request('POST', self::URL, $fields + $this->fields, [], $headers + [

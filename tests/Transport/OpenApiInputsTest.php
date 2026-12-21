@@ -15,11 +15,18 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
 
-/** Check the shared argument contract against the actual requests sent by both transports. */
+/**
+ * Check the shared argument contract against the actual requests sent by both transports.
+ *
+ * @phpstan-type Overrides array{
+ *     tags?: list<string>, flags?: list<string>, project?: int, status?: string,
+ *     body?: array{limit?: int, link?: string}
+ * }
+ */
 final class OpenApiInputsTest extends WebTestCase
 {
     private const TOOL = 'tr_save_filter';
-    private const PATH = '/api/tools/'.self::TOOL;
+    private const PATH = '/api/tools/' . self::TOOL;
     private const INPUT = [
         'project' => 9007199254740991, 'tags' => ['a&b', 'x+y z=1'], 'flags' => [true, false],
         'status' => 'closed', 'body' => ['limit' => 2147483647, 'link' => 'https://docs.example.org/issue'],
@@ -31,19 +38,24 @@ final class OpenApiInputsTest extends WebTestCase
     /** Isolate the profile, application cache and every HTTP exchange. */
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $files = new Filesystem();
-        $files->copy(__DIR__.'/../../docs/examples/issue-filters.yaml', $this->directory.'/filters.yaml');
-        $files->dumpFile($this->directory.'/gateway.yaml', <<<'YAML'
+        $files->copy(__DIR__ . '/../../docs/examples/issue-filters.yaml', $this->directory . '/filters.yaml');
+        $files->dumpFile($this->directory . '/gateway.yaml', <<<'YAML'
             settings: {policy: permit}
             users:
               - {id: alex, username: alex, token_hash: '%env(TEST_ALEX_HASH)%'}
             connections:
-              - {id: tracker, prefix: tr, type: openapi, name: Issues, server: 'https://tracker.example.org/v1', specs: filters.yaml}
+              - id: tracker
+                prefix: tr
+                type: openapi
+                name: Issues
+                server: 'https://tracker.example.org/v1'
+                specs: filters.yaml
             YAML);
         $key = bin2hex(random_bytes(20));
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', $key);
-        $this->client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer '.$key]);
+        $this->client = self::createClient([], ['HTTP_AUTHORIZATION' => 'Bearer ' . $key]);
         $this->client->disableReboot();
         $loader = new ConfigLoader(new YamlFiles($this->directory, new ArrayAdapter()), 'gateway.yaml');
         self::getContainer()->set(ConfigLoader::class, $loader);
@@ -88,9 +100,17 @@ final class OpenApiInputsTest extends WebTestCase
     /** Repeat exploded names and separate packed values with literal commas. Never inject the default. */
     public function testWireFormat(): void
     {
-        $this->http->setResponseFactory(static function (string $method, string $url, array $options): JsonMockResponse {
+        $this->http->setResponseFactory(static function (
+            string $method,
+            string $url,
+            array $options,
+        ): JsonMockResponse {
             self::assertSame('POST', $method);
-            self::assertSame('https://tracker.example.org/v1/projects/9007199254740991/filters?tags=a%26b&tags=x%2By%20z%3D1&flags=true,false', $url);
+            self::assertSame(
+                'https://tracker.example.org/v1/projects/9007199254740991/filters'
+                    . '?tags=a%26b&tags=x%2By%20z%3D1&flags=true,false',
+                $url,
+            );
             self::assertSame(self::INPUT['body'], json_decode($options['body'], true, flags: JSON_THROW_ON_ERROR));
 
             return new JsonMockResponse(['saved' => true]);
@@ -105,18 +125,25 @@ final class OpenApiInputsTest extends WebTestCase
         self::assertSame(2, $this->http->getRequestsCount());
     }
 
-    /** Both transports reject invalid input before sending the upstream request. */
+    /**
+     * Both transports reject invalid input before sending the upstream request.
+     *
+     * @param Overrides $overrides
+     */
     #[DataProvider('invalidArguments')]
     public function testValidation(array $overrides): void
     {
         $input = $overrides + self::INPUT;
-        self::assertSame('invalid_arguments', $this->mcp('call', ['tool' => self::TOOL, 'arguments' => $input])['error']);
+        self::assertSame(
+            'invalid_arguments',
+            $this->mcp('call', ['tool' => self::TOOL, 'arguments' => $input])['error'],
+        );
         $this->client->jsonRequest('POST', self::PATH, $input);
         self::assertResponseStatusCodeSame(400);
         self::assertSame(0, $this->http->getRequestsCount());
     }
 
-    /** @return iterable<string, array{array}> */
+    /** @return iterable<string, array{Overrides}> */
     public static function invalidArguments(): iterable
     {
         yield 'nonempty arrays' => [['tags' => []]];
@@ -131,7 +158,12 @@ final class OpenApiInputsTest extends WebTestCase
         yield 'invalid uri' => [['body' => ['link' => '/relative'] + self::INPUT['body']]];
     }
 
-    /** Call the ordinary MCP help and execution routes. */
+    /**
+     * Call the ordinary MCP help and execution routes.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
     private function mcp(string $name, array $arguments): array
     {
         $this->client->jsonRequest('POST', '/mcp', [
@@ -140,6 +172,10 @@ final class OpenApiInputsTest extends WebTestCase
         ]);
         self::assertResponseIsSuccessful();
 
-        return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)['result']['structuredContent'];
+        return json_decode(
+            $this->client->getResponse()->getContent(),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        )['result']['structuredContent'];
     }
 }

@@ -6,13 +6,18 @@ namespace App\Discovery\OpenApi;
 
 use App\Catalog\Connection;
 use App\Catalog\OpenApiSource;
+use App\Discovery\RemoteTools;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** Read local specifications or fetch from the same API base used for execution. */
+/**
+ * Read local specifications or fetch from the same API base used for execution.
+ *
+ * @phpstan-import-type Listing from RemoteTools
+ */
 final readonly class OpenApiUpstream
 {
     public function __construct(
@@ -21,7 +26,7 @@ final readonly class OpenApiUpstream
     ) {
     }
 
-    /** Load a single complete snapshot. Only remote specifications need a request. */
+    /** @return Listing Load a complete snapshot. Only remote specifications need a request. */
     public function discover(Connection $service, ?Deadline $deadline = null): array
     {
         $contents = $service->openApi->contents ?? $this->download($service, $deadline);
@@ -32,10 +37,13 @@ final readonly class OpenApiUpstream
     /** Limit decompressed bytes and refuse redirects before reading the response body. */
     private function download(Connection $service, ?Deadline $deadline): string
     {
-        $options = ['max_redirects' => 0, 'timeout' => 5, 'max_duration' => $deadline?->remaining() ?? 10, 'buffer' => false];
+        $options = [
+            'max_redirects' => 0, 'timeout' => 5,
+            'max_duration' => $deadline?->remaining() ?? 10, 'buffer' => false,
+        ];
         $options['headers'] = $service->headers();
         try {
-            $url = rtrim($service->server, '/').$service->openApi->location;
+            $url = rtrim($service->server, '/') . $service->openApi->location;
             $response = $this->http->request('GET', $url, $options);
             $status = $response->getStatusCode();
             if (200 !== $status) {

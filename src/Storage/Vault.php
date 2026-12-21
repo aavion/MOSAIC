@@ -46,19 +46,31 @@ final readonly class Vault
         return $this->files->locked($action);
     }
 
-    /** Return a live record, or null for a missing or expired entry. */
+    /**
+     * Return a live record, or null for a missing or expired entry.
+     *
+     * @return array<array-key, mixed>|null
+     */
     public function get(string $namespace, #[\SensitiveParameter] string $id): ?array
     {
         return $this->read(self::name($namespace, $id), false);
     }
 
-    /** Consume a live record exactly once across cooperating processes. */
+    /**
+     * Consume a live record exactly once across cooperating processes.
+     *
+     * @return array<array-key, mixed>|null
+     */
     public function pull(string $namespace, #[\SensitiveParameter] string $id): ?array
     {
         return $this->read(self::name($namespace, $id), true);
     }
 
-    /** Authenticate before using any data, including expiry. */
+    /**
+     * Authenticate before using any data, including expiry.
+     *
+     * @return array<array-key, mixed>|null
+     */
     private function read(string $name, bool $consume): ?array
     {
         return $this->locked($name, function () use ($name, $consume) {
@@ -76,7 +88,11 @@ final readonly class Vault
         });
     }
 
-    /** Replace a JSON-compatible array. Expiry is an absolute Unix timestamp. */
+    /**
+     * Replace a JSON-compatible array. Expiry is an absolute Unix timestamp.
+     *
+     * @param array<array-key, mixed> $value
+     */
     public function put(
         string $namespace,
         #[\SensitiveParameter] string $id,
@@ -135,6 +151,6 @@ final readonly class Vault
             throw new StorageFailure('storage_invalid_scope');
         }
 
-        return hash('sha256', $namespace."\0".$id).'.vault';
+        return hash('sha256', $namespace . "\0" . $id) . '.vault';
     }
 }

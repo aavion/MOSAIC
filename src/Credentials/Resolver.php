@@ -18,8 +18,12 @@ final readonly class Resolver
     }
 
     /** The configured account is available only through an explicit service provider. */
-    public function resolve(Connection $service, Principal $caller, SecuritySettings $settings, ?Deadline $deadline = null): Connection
-    {
+    public function resolve(
+        Connection $service,
+        Principal $caller,
+        SecuritySettings $settings,
+        ?Deadline $deadline = null,
+    ): Connection {
         if (!$service->auth) {
             return $service;
         }
@@ -29,7 +33,8 @@ final readonly class Resolver
                 'claim' => $caller->claims[$provider->claim] ?? null,
                 'personal' => $this->personal->get($caller, $service),
                 'exchange' => null === $caller->subjectToken ? null : $this->exchange->request(
-                    $settings->exchange, $caller->subjectToken, $provider->audience, $deadline,
+                    $settings->exchange,
+                    $caller->subjectToken, $provider->audience, $deadline,
                 ),
                 default => throw new ToolFailure('credentials_unavailable', 503),
             };

@@ -36,8 +36,10 @@ final readonly class AssistantSettings
             return null;
         }
         $url = $node->endpoint;
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !str_starts_with($url, 'https://')
-            || strpbrk($url, "\\@?#") || 0 === parse_url($url, PHP_URL_PORT)) {
+        if (
+            !filter_var($url, FILTER_VALIDATE_URL) || !str_starts_with($url, 'https://')
+            || strpbrk($url, "\\@?#") || 0 === parse_url($url, PHP_URL_PORT)
+        ) {
             throw new InvalidConfiguration('Invalid assistant endpoint. Use a fixed HTTPS URL.');
         }
         $key = isset($node->api_key) ? Environment::secret($node->api_key) : null;
@@ -48,7 +50,9 @@ final readonly class AssistantSettings
         $limit = $node->max_candidates ?? 'all';
 
         return new self(
-            $url, $node->model, $key,
+            $url,
+            $node->model,
+            $key,
             (array) ($node->group_map ?? []),
             (array) ($node->denied_summaries ?? []),
             isset($node->context_file) ? $files->context($node->context_file) : '',

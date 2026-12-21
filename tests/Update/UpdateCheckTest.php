@@ -100,11 +100,18 @@ final class UpdateCheckTest extends TestCase
         UpdateCheck::forBuild('0.1.8-dev', 'dev')->parse(self::document(['dev' => $release]), 200);
     }
 
-    /** No version list, release IDs or timestamps are needed in the response. */
+    /**
+     * No version list, release IDs or timestamps are needed in the response.
+     *
+     * @param array<string, mixed> $latest Channel entries include deliberately malformed releases.
+     */
     private static function document(array $latest, bool $active = true, ?string $download = null): string
     {
         $project = ['project' => 'MOSAIC', 'active' => $active, 'latest' => $latest, 'download' => $download];
 
-        return json_encode(['schema' => 1, 'projects' => ['dbce7bc7024007af8beb11b5f7f2a4d7' => $project]], JSON_THROW_ON_ERROR);
+        return json_encode(
+            ['schema' => 1, 'projects' => ['dbce7bc7024007af8beb11b5f7f2a4d7' => $project]],
+            JSON_THROW_ON_ERROR
+        );
     }
 }

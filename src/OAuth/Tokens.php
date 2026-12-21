@@ -15,15 +15,26 @@ use League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface;
 /**
  * Stage League's repository updates for one grant. GrantStore publishes the full
  * snapshot in one write after League has validated the request and built its response.
+ *
+ * @phpstan-type TokenState array{
+ *     code?: string, access?: string, refresh?: string, expires?: int, access_expires?: int
+ * }
  */
-final class Tokens implements AuthCodeRepositoryInterface, AccessTokenRepositoryInterface, RefreshTokenRepositoryInterface
+final class Tokens implements
+    AuthCodeRepositoryInterface,
+    AccessTokenRepositoryInterface,
+    RefreshTokenRepositoryInterface
 {
-    /** @param array{code?: string, access?: string, refresh?: string, expires?: int, access_expires?: int} $state */
+    /** @param TokenState $state */
     public function __construct(private array $state = [])
     {
     }
 
-    /** Return the staged identifiers, access verifier and expiration times. */
+    /**
+     * Return the staged identifiers, access verifier and expiration times.
+     *
+     * @return TokenState
+     */
     public function snapshot(): array
     {
         return $this->state;
@@ -52,8 +63,11 @@ final class Tokens implements AuthCodeRepositoryInterface, AccessTokenRepository
         }
     }
 
-    public function getNewToken(ClientEntityInterface $clientEntity, array $scopes, ?string $userIdentifier = null): AccessTokenEntityInterface
-    {
+    public function getNewToken(
+        ClientEntityInterface $clientEntity,
+        array $scopes,
+        ?string $userIdentifier = null,
+    ): AccessTokenEntityInterface {
         $token = new AccessToken();
         $token->setClient($clientEntity);
         $token->setUserIdentifier($userIdentifier ?? throw new OAuthFailure('invalid_grant'));

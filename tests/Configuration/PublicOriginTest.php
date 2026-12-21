@@ -22,7 +22,7 @@ final class PublicOriginTest extends KernelTestCase
     #[WithEnvironmentVariable('TEST_ALEX_HASH', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')]
     public function testEnvironmentBinding(): void
     {
-        self::getContainer()->set(YamlFiles::class, new YamlFiles(__DIR__.'/../Fixtures', new ArrayAdapter()));
+        self::getContainer()->set(YamlFiles::class, new YamlFiles(__DIR__ . '/../Fixtures', new ArrayAdapter()));
         $config = self::getContainer()->get(ConfigLoader::class)->load();
         self::assertSame('https://gateway.example.org:8443', $config->security->origin);
     }
@@ -37,7 +37,7 @@ final class PublicOriginTest extends KernelTestCase
         $settings = (object) ['public_url' => 'https://yaml.example.org'];
         $security = SecuritySettings::fromConfig($settings, null, $env);
         self::assertSame($expected, $security->origin);
-        self::assertSame($expected.'/mcp', $security->resource());
+        self::assertSame($expected . '/mcp', $security->resource());
     }
 
     /** A malformed override must never silently select the YAML address. */

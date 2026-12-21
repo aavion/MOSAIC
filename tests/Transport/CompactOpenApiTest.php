@@ -27,12 +27,12 @@ final class CompactOpenApiTest extends WebTestCase
     /** Isolate credentials, catalog cache and HTTP requests from the deployed profile. */
     protected function setUp(): void
     {
-        $this->directory = sys_get_temp_dir().'/mosaic-'.bin2hex(random_bytes(6));
+        $this->directory = sys_get_temp_dir() . '/mosaic-' . bin2hex(random_bytes(6));
         $key = bin2hex(random_bytes(20));
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', $key);
         $this->client = self::createClient([], [
-            'HTTP_AUTHORIZATION' => 'Bearer '.$key,
-            'REMOTE_ADDR' => '2001:db8::'.bin2hex(random_bytes(2)),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $key,
+            'REMOTE_ADDR' => '2001:db8::' . bin2hex(random_bytes(2)),
         ]);
         $this->client->disableReboot();
         $this->upstream = new Upstreams(new MockClock());
@@ -91,7 +91,12 @@ final class CompactOpenApiTest extends WebTestCase
         $full = $this->document('/openapi.json?mode=full');
         self::assertCount(1006, $full['paths']);
         self::assertArrayNotHasKey('/api/tools/pub_summary', $full['paths']);
-        $this->client->request('POST', '/api/tools/pub_summary', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+        $this->client->request(
+            'POST',
+            '/api/tools/pub_summary',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: '{}',
+        );
         self::assertResponseStatusCodeSame(404);
     }
 
@@ -102,7 +107,7 @@ final class CompactOpenApiTest extends WebTestCase
     public function testInvalidMode(string $query): void
     {
         $this->configure(false);
-        $this->client->request('GET', '/openapi.json?'.$query);
+        $this->client->request('GET', '/openapi.json?' . $query);
         self::assertResponseStatusCodeSame(400);
         self::assertSame(['error' => 'invalid_openapi_mode'], $this->json());
         self::assertSame(0, $this->upstream->requests);
@@ -118,7 +123,16 @@ final class CompactOpenApiTest extends WebTestCase
         self::assertSame(0, $this->upstream->requests);
     }
 
-    /** Validate each document with a separate OpenAPI parser. */
+    /**
+     * Validate each document with a separate OpenAPI parser.
+     *
+     * @return array{
+     *     paths: array<string, array<string, mixed>>,
+     *     'x-held-tools': list<array{name: string, ...}>,
+     *     'x-unavailable': array<string, string>,
+     *     ...
+     * }
+     */
     private function document(string $url): array
     {
         $this->client->request('GET', $url);
@@ -131,7 +145,11 @@ final class CompactOpenApiTest extends WebTestCase
         return $this->json();
     }
 
-    /** Request the SDK's public tool list for the same caller. */
+    /**
+     * Request the SDK's public tool list for the same caller.
+     *
+     * @return list<string>
+     */
     private function mcpNames(): array
     {
         $this->client->jsonRequest('POST', '/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
@@ -140,7 +158,11 @@ final class CompactOpenApiTest extends WebTestCase
         return array_column($this->json()['result']['tools'], 'name');
     }
 
-    /** Decode the most recent response strictly. */
+    /**
+     * Decode the most recent response strictly.
+     *
+     * @return array<string, mixed>
+     */
     private function json(): array
     {
         return json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -149,20 +171,24 @@ final class CompactOpenApiTest extends WebTestCase
     /** Keep the backing remote tool the same for permitted, held, denied and hidden root workflows. */
     private function configure(bool $editor): void
     {
-        $profile = Yaml::parseFile(__DIR__.'/../Fixtures/mcp.yaml');
+        $profile = Yaml::parseFile(__DIR__ . '/../Fixtures/mcp.yaml');
         if ($editor) {
             $profile['users'][0]['groups'] = ['editors'];
             $profile['settings']['assistant'] = [
                 'enabled' => true, 'endpoint' => 'https://model.example.org/v1/chat/completions', 'model' => 'example',
             ];
         }
-        $workflow = ['prefix' => 'pub', 'description' => 'Issue summary.', 'steps' => [['id' => 'fetch', 'tool' => 'gh_item_1']]];
+        $workflow = [
+            'prefix' => 'pub',
+            'description' => 'Issue summary.',
+            'steps' => [['id' => 'fetch', 'tool' => 'gh_item_1']],
+        ];
         $profile['tools'] = [
             $workflow + ['name' => 'summary', 'permit' => ['editors']],
             $workflow + ['name' => 'pending', 'state' => 'hold'],
             $workflow + ['name' => 'private', 'policy' => 'deny'],
             $workflow + ['name' => 'secret', 'policy' => 'hidden'],
         ];
-        (new Filesystem())->dumpFile($this->directory.'/gateway.yaml', Yaml::dump($profile, 8, 2));
+        (new Filesystem())->dumpFile($this->directory . '/gateway.yaml', Yaml::dump($profile, 8, 2));
     }
 }

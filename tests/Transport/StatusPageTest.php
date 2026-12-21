@@ -26,7 +26,7 @@ final class StatusPageTest extends WebTestCase
         $_ENV['MOSAIC_UPDATE_CHANNEL'] = 'rc1';
         $client = self::createClient();
         $client->disableReboot();
-        $files = new YamlFiles(__DIR__.'/../Fixtures', new ArrayAdapter());
+        $files = new YamlFiles(__DIR__ . '/../Fixtures', new ArrayAdapter());
         self::getContainer()->set(ConfigLoader::class, new ConfigLoader($files, 'mcp.yaml'));
         self::getContainer()->set('cache.app', new ArrayAdapter());
         $feed = new MockResponse('Unavailable', ['http_code' => 503]);
@@ -39,7 +39,10 @@ final class StatusPageTest extends WebTestCase
             self::assertResponseIsSuccessful();
             self::assertSafePage($client, 'Ready', '09:20:30');
             $version = explode('-', Version::current(), 2)[0];
-            self::assertSame("https://docs.aavion.dev/versions.json?check=MOSAIC__v$version-rc1", $feed->getRequestUrl());
+            self::assertSame(
+                "https://docs.aavion.dev/versions.json?check=MOSAIC__v$version-rc1",
+                $feed->getRequestUrl(),
+            );
             self::assertCount(0, $page->filterXPath('//details'));
             self::assertStringContainsString('no-store', $client->getResponse()->headers->get('Cache-Control'));
             self::assertResponseHeaderSame('Content-Type', 'text/html; charset=UTF-8');
@@ -63,9 +66,10 @@ final class StatusPageTest extends WebTestCase
     {
         BrowserPage::assertLayout($client);
         $html = $client->getResponse()->getContent();
-        self::assertStringContainsString('>'.$status.'<', $html);
-        self::assertStringContainsString($time.' UTC', $html);
-        foreach (['alex', 'git.example.org', 'mcp.yaml', 'TEST_ALEX_HASH', $_SERVER['TEST_ALEX_HASH'], '{{'] as $private) {
+        self::assertStringContainsString('>' . $status . '<', $html);
+        self::assertStringContainsString($time . ' UTC', $html);
+        $privateValues = ['alex', 'git.example.org', 'mcp.yaml', 'TEST_ALEX_HASH', $_SERVER['TEST_ALEX_HASH'], '{{'];
+        foreach ($privateValues as $private) {
             self::assertStringNotContainsString($private, $html);
         }
     }

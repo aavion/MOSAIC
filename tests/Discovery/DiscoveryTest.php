@@ -45,7 +45,13 @@ final class DiscoveryTest extends TestCase
         $this->fixtures = new Upstreams($this->clock);
         $http = $this->fixtures->client();
         $this->remote = new McpUpstream($http);
-        $this->discovery = new Discovery($this->remote, new OpenApiUpstream($http), new ArrayAdapter(), new LockFactory(new InMemoryStore()), $this->clock);
+        $this->discovery = new Discovery(
+            $this->remote,
+            new OpenApiUpstream($http),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $this->clock,
+        );
         $this->alex = new Principal('alex', 'alex', []);
         $this->git = $this->service(new DiscoveryOptions(1, false, []));
     }
@@ -55,7 +61,7 @@ final class DiscoveryTest extends TestCase
     {
         $_SERVER['TEST_ALEX_HASH'] = hash('sha256', str_repeat('a', 40));
         try {
-            $files = new YamlFiles(__DIR__.'/../Fixtures', new ArrayAdapter());
+            $files = new YamlFiles(__DIR__ . '/../Fixtures', new ArrayAdapter());
             $config = (new ConfigLoader($files, 'mcp.yaml'))->load();
         } finally {
             unset($_SERVER['TEST_ALEX_HASH']);
@@ -76,8 +82,17 @@ final class DiscoveryTest extends TestCase
     #[TestWith([403, 'upstream_failure'])]
     public function testCallRefusal(int $status, string $reason): void
     {
-        $service = new Connection('git', 'Git', 'gh', $this->git->server, new Policy(), [], 'synthetic-key', $this->git->discovery,
-            auth: new CredentialPlan('bearer', [(object) ['type' => 'personal']]));
+        $service = new Connection(
+            'git',
+            'Git',
+            'gh',
+            $this->git->server,
+            new Policy(),
+            [],
+            'synthetic-key',
+            $this->git->discovery,
+            auth: new CredentialPlan('bearer', [(object) ['type' => 'personal']])
+        );
         $tool = $this->discovery->operations($service, $this->alex)['gh_create_issue'];
         $this->fixtures->callRejection = $status;
         $before = $this->fixtures->requests;
@@ -160,8 +175,13 @@ final class DiscoveryTest extends TestCase
     public function testAuthorizationRefusal(): void
     {
         $http = $this->fixtures->client();
-        $discovery = new Discovery(new McpUpstream($http), new OpenApiUpstream($http), new ArrayAdapter(),
-            new LockFactory(new InMemoryStore()), $this->clock);
+        $discovery = new Discovery(
+            new McpUpstream($http),
+            new OpenApiUpstream($http),
+            new ArrayAdapter(),
+            new LockFactory(new InMemoryStore()),
+            $this->clock
+        );
         self::assertCount(2, $discovery->operations($this->git, $this->alex));
         $this->clock->sleep(61);
         $http->setResponseFactory(new MockResponse('', ['http_code' => 403]));
@@ -177,7 +197,16 @@ final class DiscoveryTest extends TestCase
     public function testRotation(): void
     {
         $this->discovery->operations($this->git, $this->alex);
-        $new = new Connection('git', 'Git', 'gh', $this->git->server, new Policy(), [], 'replacement', $this->git->discovery);
+        $new = new Connection(
+            'git',
+            'Git',
+            'gh',
+            $this->git->server,
+            new Policy(),
+            [],
+            'replacement',
+            $this->git->discovery,
+        );
         $this->fixtures->failSecondPage = true;
         $this->expectException(ToolFailure::class);
         $this->discovery->operations($new, $this->alex);

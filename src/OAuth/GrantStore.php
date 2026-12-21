@@ -7,14 +7,27 @@ namespace App\OAuth;
 use App\Storage\Vault;
 use Defuse\Crypto\Key;
 
-/** One encrypted record per authorization. Token digests locate it without storing bearer values. */
+/**
+ * One encrypted record per authorization. Token digests locate it without storing bearer values.
+ *
+ * @phpstan-import-type TokenResponse from Server
+ * @phpstan-import-type TokenState from Tokens
+ * @phpstan-type Grant array{
+ *     client: string, resource: string, scope: string, session: string,
+ *     key: string, tokens: TokenState, refresh?: string
+ * }
+ */
 final readonly class GrantStore
 {
     public function __construct(private Vault $vault)
     {
     }
 
-    /** The encrypted code's digest identifies the grant through all subsequent refreshes. */
+    /**
+     * The encrypted code's digest identifies the grant through all subsequent refreshes.
+     *
+     * @param array<string, string> $query
+     */
     public function authorize(
         #[\SensitiveParameter] string $code,
         #[\SensitiveParameter] array $query,
@@ -35,7 +48,10 @@ final readonly class GrantStore
 
     /**
      * Keep validation, issuance and rotation in one local critical section.
-     * @param \Closure(Tokens, Key): array $issue Invokes League without network requests.
+     *
+     * @param array<string, string> $form
+     * @param \Closure(Tokens, Key): TokenResponse $issue Invokes League without network requests.
+     * @return TokenResponse
      */
     public function exchange(#[\SensitiveParameter] array $form, \Closure $issue): array
     {
@@ -56,7 +72,12 @@ final readonly class GrantStore
         });
     }
 
-    /** A replay by the same client revokes the active descendants, including any newer refresh token. */
+    /**
+     * A replay by the same client revokes the active descendants, including any newer refresh token.
+     *
+     * @param array<string, string> $form
+     * @return array{string, Grant}
+     */
     private function lookup(#[\SensitiveParameter] array $form): array
     {
         $refresh = 'refresh_token' === $form['grant_type'];
@@ -91,8 +112,10 @@ final readonly class GrantStore
         $digest = hash('sha256', $token);
         $pointer = $this->vault->get('oauth_access', $digest);
         $grant = $pointer ? $this->vault->get('oauth_grants', $pointer['id']) : null;
-        if (!$grant || $grant['resource'] !== $resource || $grant['scope'] !== Scope::Mcp->value
-            || ($grant['tokens']['access'] ?? null) !== $digest || $grant['tokens']['access_expires'] <= time()) {
+        if (
+            !$grant || $grant['resource'] !== $resource || $grant['scope'] !== Scope::Mcp->value
+            || ($grant['tokens']['access'] ?? null) !== $digest || $grant['tokens']['access_expires'] <= time()
+        ) {
             return null;
         }
         $client = $this->vault->get('clients', $grant['client']);
@@ -107,8 +130,10 @@ final readonly class GrantStore
         $this->vault->locked('oauth', function () use ($digest, $clientId): void {
             $pointer = $this->vault->get('oauth_access', $digest) ?? $this->vault->get('oauth_refresh', $digest);
             $grant = $pointer ? $this->vault->get('oauth_grants', $pointer['id']) : null;
-            if ($grant && $grant['client'] === $clientId
-                && ($digest === ($grant['tokens']['access'] ?? null) || $digest === ($grant['refresh'] ?? null))) {
+            if (
+                $grant && $grant['client'] === $clientId
+                && ($digest === ($grant['tokens']['access'] ?? null) || $digest === ($grant['refresh'] ?? null))
+            ) {
                 $this->invalidate($pointer['id'], $grant['session']);
             }
         });
