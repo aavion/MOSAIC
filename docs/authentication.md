@@ -161,6 +161,10 @@ action. Never repeat a workflow automatically.
 | `credentials` | Visible services that support personal credentials and a `stored` flag. |
 | `credential_delete` with `service` | Delete your stored value and any outstanding code for that service. |
 
+If the vault cannot read, start or delete a personal credential, the
+`user` tool returns `credentials_unavailable`. The HTTP API returns 503.
+Check storage access with [`mosaic:doctor`](operations.md#read-diagnostics-in-automation).
+
 A tool on hold cannot run. Owners can still manage credentials for visible
 services. Inaccessible services stay out of the list. Ownership follows the
 issuer and immutable subject, or the local user ID. Never reuse IDs for

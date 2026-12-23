@@ -38,6 +38,10 @@ Keep the README honest about what users can run.
 - Compare compatibility, security support, update cadence, license and runtime
   cost. Explain new production dependencies and commit the relevant lockfiles.
   Keep optional adapters out of the default installation where practical.
+- During release preparation, check `composer outdated --locked` and
+  `composer audit --locked`. Review direct and transitive updates against
+  the supported PHP versions. Prefer targeted upgrades and verify the
+  [quality checks](docs/quality.md) before committing.
 - Add an adapter only for a real boundary, such as normalizing upstream
   contracts or isolating persistent storage. Avoid wrappers that mirror a
   vendor API. Never implement cryptographic primitives or OAuth flows by hand.

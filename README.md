@@ -79,8 +79,9 @@ flowchart LR
 
 ## Try it locally
 
-Use PHP 8.4.1 or later, Composer 2 and the Symfony CLI. Enable the LDAP,
-OpenSSL and Sodium extensions in both the CLI and web server PHP runtimes.
+Use PHP 8.4.1 or later, Composer 2 with plugin API 2.2 or later and the
+Symfony CLI. Enable LDAP, OpenSSL and Sodium in the CLI and web server
+PHP runtimes.
 [LDAP sign-in](docs/identity.md#ldap) stays disabled until you configure it.
 
 ```sh
@@ -96,7 +97,10 @@ Developers can run [quality checks](docs/quality.md) and
 [build a production archive](docs/operations.md#build-a-production-archive).
 
 The [operations guide](docs/operations.md) covers installation, backup and
-recovery. The default checks stay offline. You can also
+recovery. The default checks stay offline. Use
+[`mosaic:doctor --format=json`](docs/operations.md#read-diagnostics-in-automation)
+for deployment checks. Match [request IDs](docs/operations.md#trace-a-request)
+across workflow steps and upstream calls. You can also
 [probe a configured service or login provider](docs/operations.md#probe-a-configured-service-or-login-provider). The footer, MCP and OpenAPI use the same
 [project version](docs/operations.md#project-version).
 

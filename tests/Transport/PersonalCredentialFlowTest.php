@@ -7,6 +7,7 @@ namespace App\Tests\Transport;
 use App\Configuration\ConfigLoader;
 use App\Configuration\YamlFiles;
 use App\Storage\Vault;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -70,6 +71,34 @@ final class PersonalCredentialFlowTest extends WebTestCase
         unset($_SERVER['TEST_FLOW_HASH']);
         (new Filesystem())->remove($this->directory);
         parent::tearDown();
+    }
+
+    /** Unavailable storage yields the same tool error for reads, setup and deletion on both transports. */
+    #[TestWith(['credentials'])]
+    #[TestWith(['credential_start'])]
+    #[TestWith(['credential_delete'])]
+    public function testVaultUnavailable(string $action): void
+    {
+        $vault = $this->directory . '/vault';
+        mkdir($vault);
+        chmod($vault, 0755);
+        $args = 'credentials' === $action ? ['action' => $action] : ['action' => $action, 'service' => 'api'];
+        $headers = ['HTTP_AUTHORIZATION' => 'Bearer ' . $this->key];
+        $this->client->jsonRequest('POST', self::ORIGIN . '/api/user', $args, $headers);
+        self::assertResponseStatusCodeSame(503);
+        self::assertResponseHasHeader('Retry-After');
+        $http = $this->response();
+        $this->client->jsonRequest('POST', self::ORIGIN . '/mcp', [
+            'jsonrpc' => '2.0', 'method' => 'tools/call', 'id' => 1,
+            'params' => ['name' => 'user', 'arguments' => $args],
+        ], $headers);
+        self::assertResponseIsSuccessful();
+        $mcp = $this->response()['result'] ?? [];
+        $error = ['error' => 'credentials_unavailable'];
+        self::assertSame([$error, $error], [$http, $mcp['structuredContent'] ?? null]);
+        self::assertTrue($mcp['isError']);
+        self::assertSame($error['error'], $mcp['content'][0]['text']);
+        self::assertSame([], $this->requests);
     }
 
     /** Replacing a token changes the visible operation immediately, even with manual refresh. */

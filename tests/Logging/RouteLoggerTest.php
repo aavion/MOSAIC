@@ -14,7 +14,7 @@ use Symfony\Component\HttpKernel\Log\Logger;
 /** Inspect the PSR-3 context emitted by the configured Symfony routing listener. */
 final class RouteLoggerTest extends KernelTestCase
 {
-    /** OAuth query parameters must still reach the controller but never the routing log. */
+    /** Query parameters and user-defined operation names can contain private values. */
     public function testOAuthRoutes(): void
     {
         $kernel = self::bootKernel();
@@ -34,22 +34,28 @@ final class RouteLoggerTest extends KernelTestCase
             '/oauth/authorize' => 'authorize',
             '/oauth/callback' => 'callback',
             '/credentials' => 'credentials',
-            '/mcp' => 'mcp'
+            '/mcp' => 'mcp',
+            '/api/fixture-private' => 'gateway',
+            '/api/tools/fixture-private' => 'direct',
         ];
         foreach ($routes as $path => $route) {
             $url = 'https://gateway.example.org' . $path;
-            $query = 'mcp' === $route ? 'check=public' : 'code=fixture-code&state=fixture-state';
-            $request = Request::create($url . '?' . $query);
+            $query = 'code=fixture-code&state=fixture-state';
+            $method = in_array($route, ['gateway', 'direct'], true) ? 'POST' : 'GET';
+            $request = Request::create($url . '?' . $query, $method);
             $listener->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
             self::assertSame($query, $request->server->get('QUERY_STRING'));
             self::assertSame($route, $request->attributes->get('_route'));
             [$level, , $context] = end($records);
             self::assertSame('info', $level);
             self::assertSame($route, $context['route']);
-            self::assertSame('GET', $context['method']);
-            self::assertSame('mcp' === $route ? $url . '?' . $query : $url, $context['request_uri']);
+            self::assertSame($method, $context['method']);
+            if ('GET' === $method) {
+                self::assertSame($url, $context['request_uri']);
+            }
         }
         self::assertStringNotContainsString('fixture-code', serialize($records));
         self::assertStringNotContainsString('fixture-state', serialize($records));
+        self::assertStringNotContainsString('fixture-private', serialize($records));
     }
 }

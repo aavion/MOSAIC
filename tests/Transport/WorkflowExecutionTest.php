@@ -6,13 +6,20 @@ namespace App\Tests\Transport;
 
 use App\Configuration\ConfigLoader;
 use App\Configuration\YamlFiles;
+use App\Gateway\Activity;
+use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\NullLogger;
 use cebe\openapi\Reader;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Exception\CacheException;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
+use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\Store\InMemoryStore;
 
 /** Execute the documented nested workflow against two independent, synthetic services. */
 final class WorkflowExecutionTest extends WebTestCase
@@ -20,6 +27,8 @@ final class WorkflowExecutionTest extends WebTestCase
     private KernelBrowser $client;
     private MockHttpClient $upstream;
     private string $root;
+    /** @var list<string> */
+    private array $requestIds = [];
     private int $writes = 0;
     private int $writeStatus = 201;
     private mixed $count = 7;
@@ -47,6 +56,41 @@ final class WorkflowExecutionTest extends WebTestCase
         unset($_SERVER['MOSAIC_ALEX_HASH']);
         (new Filesystem())->remove($this->root);
         parent::tearDown();
+    }
+
+    /** A cache failure after a successful write must never make that write appear to have failed. */
+    public function testUnavailableActivityCache(): void
+    {
+        $cache = $this->createStub(CacheItemPoolInterface::class);
+        $cache->method('getItem')->willThrowException(new CacheException('unavailable'));
+        self::getContainer()->set(Activity::class, new Activity(
+            $cache,
+            new MockClock(),
+            new LockFactory(new InMemoryStore()),
+            new NullLogger()
+        ));
+        $this->grantWrites();
+        $data = $this->report(['archive' => true], 200);
+        self::assertSame(['report', 'save'], $data['completed']);
+        self::assertSame(1, $this->writes);
+    }
+
+    /** Correlate a nested workflow and its two HTTP calls without trusting the incoming header. */
+    public function testWorkflowRequestId(): void
+    {
+        $this->client->setServerParameter('HTTP_X_REQUEST_ID', str_repeat('a', 24));
+        $this->report([], 200);
+        $id = $this->client->getResponse()->headers->get('X-Request-ID');
+        self::assertMatchesRegularExpression('/^[a-f0-9]{24}$/', (string) $id);
+        self::assertNotSame(str_repeat('a', 24), $id);
+        self::assertSame([$id, $id], $this->requestIds);
+
+        $this->client->jsonRequest('POST', '/api/user', ['action' => 'profile']);
+        self::assertResponseIsSuccessful();
+        $response = $this->client->getResponse();
+        self::assertNotSame($id, $response->headers->get('X-Request-ID'));
+        $activity = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR)['activity'];
+        self::assertSame(array_fill(0, 4, $id), array_column(array_slice($activity, 0, 4), 'request_id'));
     }
 
     /** Clients need to distinguish failed dependencies from ordinary argument errors. */
@@ -191,6 +235,11 @@ final class WorkflowExecutionTest extends WebTestCase
     private function respond(string $method, string $url, array $options): JsonMockResponse
     {
         self::assertStringNotContainsString('Authorization:', implode(' ', $options['headers']));
+        foreach ($options['headers'] as $header) {
+            if (str_starts_with($header, 'X-Request-ID: ')) {
+                $this->requestIds[] = substr($header, strlen('X-Request-ID: '));
+            }
+        }
         if ('GET' === $method) {
             return match ($url) {
                 'https://directory.example.org/projects?name=Project' => new JsonMockResponse([

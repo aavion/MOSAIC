@@ -47,7 +47,11 @@ final readonly class YamlFiles
                 'virtual' => 'virtual',
                 default => 'discoverable',
             };
-            $connection->tools = $this->expand($connection->tools ?? [], $section, $schema, [], $documents);
+            $tools = $connection->tools ?? [];
+            $connection->tools = $this->expand($tools, $section, $schema, [], $documents);
+            if ('discoverable' === $section && $tools && !$connection->tools) {
+                throw new InvalidConfiguration("Empty tool selection for $connection->id after expanding includes.");
+            }
             $root->connections[$index] = $connection;
         }
 

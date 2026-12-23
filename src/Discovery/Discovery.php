@@ -11,6 +11,8 @@ use App\Catalog\Operation;
 use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
+use Psr\Cache\CacheException;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Lock\LockFactory;
@@ -140,7 +142,7 @@ final readonly class Discovery
     ): array {
         $slot = new CatalogSlot($service, $caller);
         $previous = $slot->read($this->cache->getItem($slot->key)->get());
-        if (!$refresh && $this->fresh($slot, $previous)) {
+        if (!$refresh && ($dryRun || $slot->matchesInterval($previous)) && $this->fresh($slot, $previous)) {
             return $previous['tools'];
         }
 
@@ -191,6 +193,12 @@ final readonly class Discovery
     ): array {
         $item = $this->cache->getItem($slot->key);
         $current = $slot->read($item->get());
+        if (
+            !$refresh && !$dryRun && !$slot->matchesInterval($current)
+            && $this->fresh($slot, $current, self::GRACE_SECONDS)
+        ) {
+            $this->store($slot, $item, $current['tools'], $current['time']);
+        }
         if (!$refresh && $this->fresh($slot, $current)) {
             return $current['tools'];
         }
@@ -208,10 +216,30 @@ final readonly class Discovery
         }
         if (!$dryRun) {
             $service->discovery->checkListing($tools);
-            $item->set($slot->snapshot($tools, $this->clock->now()->getTimestamp()));
-            $this->cache->save($item->expiresAfter($slot->interval ? $slot->interval + self::GRACE_SECONDS : null));
+            $this->store($slot, $item, $tools);
         }
 
         return $tools;
+    }
+
+    /**
+     * Keep the original discovery time when changing only the retention period under the publication lock.
+     *
+     * @param Listing $tools
+     */
+    private function store(CatalogSlot $slot, CacheItemInterface $item, array $tools, ?int $time = null): void
+    {
+        $now = $this->clock->now()->getTimestamp();
+        $time ??= $now;
+        $ttl = $slot->interval ? $time + $slot->interval + self::GRACE_SECONDS - $now : null;
+        $item->set($slot->snapshot($tools, $time));
+        try {
+            $saved = $this->cache->save($item->expiresAfter($ttl));
+        } catch (CacheException) {
+            $saved = false;
+        }
+        if (!$saved) {
+            throw new ToolFailure('discovery_cache_failure', 503);
+        }
     }
 }

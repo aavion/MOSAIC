@@ -151,7 +151,8 @@ allowlist or apply `state: hold` to new entries until approved.
 
 When tools are omitted or empty, discover all supported operations on first
 use. A nonempty list selects explicit names, file entries or glob matches
-such as `get_*`. Fetch missing schemas as needed. Apply all matching group
+such as `get_*`. Reject a nonempty selection that expands to zero entries.
+Fetch missing schemas as needed. Apply all matching group
 restrictions and reject ambiguous overrides. Discovery never changes YAML.
 For OpenAPI, use the operation ID or derive a stable name from method and
 path. Resolve supported component references within the same document. Bind
@@ -199,6 +200,7 @@ be validated.
 | --- | --- |
 | Service endpoint or discovery identity | That service's catalog and dependent views |
 | Local specification contents | The affected service's catalog, even with periodic refresh disabled |
+| Discovery interval | Retention and refresh time for the matching listing, measured from the last import |
 | Tool file or workflow mapping | Referencing definitions and derived contracts |
 | Group rule or local account | Affected access decisions and personalized views |
 | Help file or assistant context | Corresponding text or prompt only |
@@ -309,6 +311,8 @@ OAuth registrations, grants and token verifiers separately from disposable
 cache data. Retain only required identifiers and expiry metadata. Protect
 recoverable upstream secrets at rest. Back up persistent data and keys separately.
 
+Generate one request ID per incoming HTTP request. Return it in
+`X-Request-ID` and reuse it across workflow steps and upstream tool requests.
 Use Symfony logging for sanitized audit events with request ID, pseudonymous
 principal ID, operation, outcome and duration. Keep last use and recent activity
 in a bounded per-user cache. Expose minimal liveness at `/healthz` and local
@@ -316,8 +320,9 @@ readiness at `/readyz`. An unavailable upstream only degrades that service.
 
 Use `mosaic:doctor` to check configuration, cache writes, lock exclusion
 and optional vault storage under the application account. Only probe remote
-services, providers or catalogs on explicit request. See the
-[operations guide](operations.md) for deployment and recovery steps.
+services, providers or catalogs on explicit request. Provide a stable JSON
+report for automation. See the [operations guide](operations.md) for
+deployment and recovery steps.
 
 A future database backend may replace local persistence. Multiple instances
 also require shared cache, locks, key material and consistent configuration.

@@ -8,6 +8,7 @@ use App\Catalog\Connection;
 use App\Catalog\Entry;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
+use App\Logging\UpstreamClient;
 use App\Version;
 use Mcp\Client\Client;
 use Mcp\Client\Exception\AuthorizationException;
@@ -26,7 +27,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final readonly class McpUpstream
 {
     public function __construct(
-        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $http,
+        #[Autowire(service: UpstreamClient::class)] private HttpClientInterface $http,
     ) {
     }
 

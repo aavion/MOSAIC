@@ -89,9 +89,9 @@ final readonly class DiscoverCommand
     /**
      * A deployment must not silently interpret an unavailable service as an empty catalog.
      *
-     * @return Listing|array<string, Listing>
+     * @return Listing|\stdClass Unscoped reports are maps even for empty or numeric service IDs.
      */
-    private function export(?string $service, string $user, string $mode, bool $dryRun): array
+    private function export(?string $service, string $user, string $mode, bool $dryRun): array|\stdClass
     {
         $config = $this->config->load();
         $caller = $config->principal($user);
@@ -117,7 +117,7 @@ final readonly class DiscoverCommand
         }
 
         return null === $service
-            ? $data
+            ? (object) $data
             : ($data[$service] ?? throw new InvalidConfiguration('Unknown or unavailable discovery service.'));
     }
 

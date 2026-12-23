@@ -13,12 +13,11 @@ use App\Version;
  * Present the same authorized operations to OpenAPI clients and service help.
  *
  * @phpstan-import-type ToolDescription from Entry
- * @phpstan-import-type CredentialAction from ToolFailure
  * @phpstan-type Document array{
  *     openapi: string, info: array{title: string, version: string}, security: list<array{bearer: list<string>}>,
  *     components: array{securitySchemes: array<string, array<string, string>>}, paths: \stdClass,
  *     x-held-tools: list<ToolDescription>, x-unavailable: \stdClass,
- *     x-credential-actions?: array<string, CredentialAction>
+ *     x-credential-actions?: \stdClass
  * }
  */
 final class OpenApi
@@ -66,7 +65,7 @@ final class OpenApi
             'paths' => (object) $paths,
             'x-held-tools' => $held,
             'x-unavailable' => (object) $catalog->failures(),
-        ] + ($catalog->credentialActions ? ['x-credential-actions' => $catalog->credentialActions] : []);
+        ] + ($catalog->credentialActions ? ['x-credential-actions' => (object) $catalog->credentialActions] : []);
     }
 
     /**

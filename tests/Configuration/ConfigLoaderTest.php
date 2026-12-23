@@ -104,6 +104,35 @@ final class ConfigLoaderTest extends TestCase
         self::assertSame(1, $config->connections['test']->discovery->minutes);
     }
 
+    /** Operator-provided selector files must never switch a filtered service to unrestricted discovery. */
+    public function testEmptyIncludedSelection(): void
+    {
+        $base = <<<'YAML'
+            settings: {policy: permit}
+            connections:
+              - id: git
+                type: mcp
+                name: Git
+                prefix: gh
+                server: https://git.example.org/mcp
+            YAML;
+        $path = $this->directory . '/mosaic.yaml';
+        foreach (['', "\n    tools: []"] as $all) {
+            file_put_contents($path, $base . $all);
+            self::assertNotNull($this->loader->load()->connections['git']->discovery->select('create'));
+        }
+
+        file_put_contents($path, $base . "\n    tools: [{file: selection.yaml}]");
+        file_put_contents($this->directory . '/selection.yaml', 'tools: [{file: reviewed.yaml}]');
+        file_put_contents($this->directory . '/reviewed.yaml', 'tools: [{name: read}]');
+        self::assertNull($this->loader->load()->connections['git']->discovery->select('create'));
+
+        file_put_contents($this->directory . '/reviewed.yaml', 'tools: []');
+        $this->expectException(InvalidConfiguration::class);
+        $this->expectExceptionMessage('Empty tool selection for git');
+        $this->loader->load();
+    }
+
     /** Invalid files must never silently become permissive. */
     #[DataProvider('invalidFiles')]
     public function testInvalidConfig(string $yaml): void

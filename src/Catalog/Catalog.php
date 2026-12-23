@@ -188,7 +188,7 @@ final class Catalog
      * @param array{service?: string, search?: string, offset?: int|float, limit?: int|float, detail?: string} $options
      * @return array{
      *     total: int, items: list<ServiceDescription|ToolDescription>,
-     *     unavailable?: \stdClass, credential_actions?: array<string, CredentialAction>
+     *     unavailable?: \stdClass, credential_actions?: \stdClass
      * }
      */
     public function page(array $options): array
@@ -217,7 +217,7 @@ final class Catalog
         }
 
         return ['total' => $total, 'items' => $items, 'unavailable' => (object) $this->unavailable]
-            + ($this->credentialActions ? ['credential_actions' => $this->credentialActions] : []);
+            + ($this->credentialActions ? ['credential_actions' => (object) $this->credentialActions] : []);
     }
 
     /** @return array<string, Entry> Cache permission decisions only for this request. */

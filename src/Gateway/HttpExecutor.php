@@ -6,6 +6,7 @@ namespace App\Gateway;
 
 use App\Catalog\Entry;
 use App\Catalog\Operation;
+use App\Logging\UpstreamClient;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -17,7 +18,7 @@ final readonly class HttpExecutor
     private const MAX_BYTES = 1_048_576;
 
     public function __construct(
-        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $client,
+        #[Autowire(service: UpstreamClient::class)] private HttpClientInterface $client,
     ) {
     }
 

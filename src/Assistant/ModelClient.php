@@ -8,6 +8,7 @@ use App\Configuration\AssistantSettings;
 use App\Credentials\CredentialPlan;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
+use App\Logging\UpstreamClient;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -19,7 +20,7 @@ final readonly class ModelClient
     private const MAX_RESPONSE_BYTES = 65_536;
 
     public function __construct(
-        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $client,
+        #[Autowire(service: UpstreamClient::class)] private HttpClientInterface $client,
     ) {
     }
 

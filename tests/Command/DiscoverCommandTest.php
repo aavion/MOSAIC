@@ -13,6 +13,7 @@ use App\Discovery\McpUpstream;
 use App\Discovery\OpenApi\Importer;
 use App\Discovery\OpenApi\OpenApiUpstream;
 use App\Tests\Fixtures\Upstreams;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
@@ -65,6 +66,29 @@ final class DiscoverCommandTest extends TestCase
         self::assertSame(['create_issue', 'list_issues'], json_decode($first->getOutput(), true)['added']);
         self::assertSame($first->getOutput(), $this->tester->run($input)->getOutput());
         self::assertSame([], json_decode($this->tester->run($input)->getOutput(), true)['added']);
+    }
+
+    /** Unscoped exports always map service IDs to reports, even with no visible services or ID "0". */
+    #[TestWith(['json', true])]
+    #[TestWith(['yaml', true])]
+    #[TestWith(['json', false])]
+    #[TestWith(['yaml', false])]
+    public function testServiceMap(string $format, bool $visible): void
+    {
+        $path = $this->directory . '/mcp.yaml';
+        $id = $visible ? "id: '0'" : "id: '0'\n    policy: hidden";
+        file_put_contents($path, str_replace('id: git', $id, file_get_contents($path)));
+        $report = $this->tester->run(['--format' => $format, '--user' => 'alex']);
+        self::assertSame(0, $report->statusCode);
+        $data = 'json' === $format
+            ? json_decode($report->getOutput(), flags: JSON_THROW_ON_ERROR)
+            : Yaml::parse($report->getOutput(), Yaml::PARSE_OBJECT_FOR_MAP);
+        self::assertInstanceOf(\stdClass::class, $data);
+        if ($visible) {
+            self::assertCount(2, $data->{'0'}->tools);
+        } else {
+            self::assertSame([], (array) $data);
+        }
     }
 
     /** Preserve inherited restrictions when saving a glob as explicit names. */

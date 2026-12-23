@@ -161,6 +161,40 @@ final class RejectedCredentialTest extends WebTestCase
         self::assertSame(4, $this->requests);
     }
 
+    /** Consecutive numeric service IDs must stay object keys across all three discovery responses. */
+    public function testNumericServiceIds(): void
+    {
+        $path = $this->directory . '/gateway.yaml';
+        file_put_contents($path, str_replace(
+            ['id: spec,', 'id: remote,'],
+            ['id: "0",', 'id: "1",'],
+            file_get_contents($path),
+        ));
+        $this->refuseDiscovery();
+        $search = ['search' => 'fetch'];
+        $this->post('/api/list', $search);
+        $page = json_decode($this->client->getResponse()->getContent(), flags: JSON_THROW_ON_ERROR);
+        self::assertInstanceOf(\stdClass::class, $page->credential_actions);
+        self::assertSame('0', $page->credential_actions->{'0'}->service);
+        self::assertSame('1', $page->credential_actions->{'1'}->service);
+
+        $this->post('/mcp', [
+            'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+            'params' => ['name' => 'list', 'arguments' => $search],
+        ]);
+        $rpc = json_decode($this->client->getResponse()->getContent(), flags: JSON_THROW_ON_ERROR);
+        self::assertEquals($page, $rpc->result->structuredContent);
+        self::assertEquals($page, json_decode($rpc->result->content[0]->text, flags: JSON_THROW_ON_ERROR));
+
+        $this->client->request('GET', self::ORIGIN . '/openapi.json', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $this->key,
+        ]);
+        self::assertResponseIsSuccessful();
+        $doc = json_decode($this->client->getResponse()->getContent(), flags: JSON_THROW_ON_ERROR);
+        self::assertEquals($page->credential_actions, $doc->{'x-credential-actions'});
+        self::assertEquals($page->unavailable, $doc->{'x-unavailable'});
+    }
+
     /** The MCP SDK clones the HTTP client, so count actual requests in the shared callback. */
     private function refuseDiscovery(): void
     {

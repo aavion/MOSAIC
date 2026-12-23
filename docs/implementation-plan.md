@@ -196,6 +196,14 @@ cache, import and diagnostic tests. The
 [operator probes](operations.md#probe-a-configured-service-or-login-provider)
 were verified with simulated providers and an isolated vault.
 
+### Integration preparation (0.2.2)
+
+- [x] Add machine-readable diagnostics with the same checks and exit codes as the text report.
+- [x] Correlate route logs, workflow steps, activity and upstream requests.
+- [x] Check the documented YAML examples and transport contracts in PHPUnit.
+- [x] [Review](review.md#internal-review-for-022) permission changes, credential errors,
+  catalog publication and workflow failures. Cover corrections with regression tests.
+
 ## 10. Verify real integrations (0.3.x-dev)
 
 - [ ] Complete the outstanding phase 6 Authentik test. Exercise DCR, OIDC,
@@ -232,9 +240,9 @@ out of the report. Record skipped integrations separately.
 
 **Local verification** The [quality checks](quality.md) and
 [concurrent tests](load-testing.md) can run before the external acceptance
-tests. The 0.2.0 review covered access checks, catalog isolation, credential
-recovery and partial workflow failures. The full beta review and the
-hosted CI run remain open.
+tests. The [0.2.2 review](review.md#internal-review-for-022) extended the
+earlier checks on catalog isolation, credentials and partial workflow
+failures. The full beta review and the hosted CI run remain open.
 
 **Exit check** Resolve release-blocking findings, record remaining limitations
 and verify the candidate from a clean checkout in CI.

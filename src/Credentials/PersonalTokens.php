@@ -27,12 +27,9 @@ final readonly class PersonalTokens
             return null;
         }
 
-        try {
-            return $this->vault->get('credential', self::scope($caller, $service))['value'] ?? null;
-        } catch (StorageFailure) {
-            // The workflow runner needs a tool failure to report already completed steps.
-            throw new ToolFailure('credentials_unavailable', 503);
-        }
+        $scope = self::scope($caller, $service);
+
+        return $this->forTool(fn () => $this->vault->get('credential', $scope)['value'] ?? null);
     }
 
     /** Replace the previous pending code. Keep only a verifier, even inside the encrypted record. */
@@ -40,12 +37,12 @@ final readonly class PersonalTokens
     {
         $scope = self::scope($caller, $service);
         $code = bin2hex(random_bytes(16));
-        $this->vault->put(
+        $this->forTool(fn () => $this->vault->put(
             'credential-code',
             $scope,
             ['digest' => hash('sha256', $code)],
             $this->clock->now()->getTimestamp() + self::LIFETIME
-        );
+        ));
 
         return $code;
     }
@@ -79,10 +76,26 @@ final readonly class PersonalTokens
     public function delete(Principal $caller, Connection $service): void
     {
         $scope = self::scope($caller, $service);
-        $this->vault->locked($scope, function () use ($scope) {
+        $this->forTool(fn () => $this->vault->locked($scope, function () use ($scope) {
             $this->vault->delete('credential-code', $scope);
             $this->vault->delete('credential', $scope);
-        });
+        }));
+    }
+
+    /**
+     * Return a consistent tool failure on both transports. Browser submissions handle storage errors separately.
+     *
+     * @template T
+     * @param callable(): T $action
+     * @return T
+     */
+    private function forTool(callable $action): mixed
+    {
+        try {
+            return $action();
+        } catch (StorageFailure) {
+            throw new ToolFailure('credentials_unavailable', 503);
+        }
     }
 
     /** Caller policy is checked in Catalog. Bind storage to services explicitly configured for personal use. */

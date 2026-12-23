@@ -57,6 +57,67 @@ final class DoctorCommandTest extends TestCase
         self::assertDirectoryDoesNotExist($this->directory . '/data');
     }
 
+    /** A successful offline report is one JSON object even when the console enables colors. */
+    public function testJsonLocalChecks(): void
+    {
+        $command = $this->command();
+        $result = $command->run(['--format' => 'json'], decorated: true);
+        self::assertSame(0, $result->statusCode);
+        self::assertSame([
+            'schema' => 1,
+            'status' => 'ok',
+            'checks' => [
+                'configuration' => ['status' => 'ok'],
+                'cache' => ['status' => 'ok'],
+                'locks' => ['status' => 'ok'],
+                'vault' => ['status' => 'skip', 'hint' => 'Vault. MOSAIC_VAULT_KEYS is unset.'],
+            ],
+        ], json_decode($result->getOutput(), true, flags: JSON_THROW_ON_ERROR));
+        self::assertDirectoryDoesNotExist($this->directory . '/data');
+    }
+
+    /** Local failures leave a result for each requested check and block all network probes. */
+    public function testJsonLocalFailures(): void
+    {
+        file_put_contents($this->directory . '/gateway.yaml', 'private: broken');
+        $this->locks = new LockFactory(new NullStore());
+        $result = $this->command('private-key', true)->run([
+            '--format' => 'json', '--provider' => true, '--connectivity' => 'private-service',
+            '--catalog' => 'private-service', '--user' => 'private-user',
+        ]);
+        self::assertSame(1, $result->statusCode);
+        $report = json_decode($result->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('fail', $report['status']);
+        foreach (['configuration', 'cache', 'locks', 'vault'] as $name) {
+            self::assertSame('fail', $report['checks'][$name]['status']);
+            self::assertNotEmpty($report['checks'][$name]['hint']);
+        }
+        foreach (['connectivity', 'provider', 'catalog'] as $name) {
+            self::assertSame('skip', $report['checks'][$name]['status']);
+            self::assertStringContainsString('local checks', $report['checks'][$name]['hint']);
+        }
+        self::assertStringNotContainsString('private', $result->getOutput());
+        self::assertStringNotContainsString($this->directory, $result->getOutput());
+    }
+
+    /** Reject invalid option combinations before checking storage or disclosing the supplied values. */
+    public function testInvalidOptions(): void
+    {
+        $command = $this->command(base64_encode(random_bytes(32)));
+        $result = $command->run(['--format' => 'json', '--catalog' => 'private-service']);
+        self::assertSame(2, $result->statusCode);
+        $report = json_decode($result->getOutput(), flags: JSON_THROW_ON_ERROR);
+        self::assertSame('invalid', $report->status);
+        self::assertEquals(new \stdClass(), $report->checks);
+        self::assertStringContainsString('--user', $report->hint);
+        self::assertStringNotContainsString('private', $result->getOutput());
+        $result = $command->run(['--format' => 'private-format']);
+        self::assertSame(2, $result->statusCode);
+        self::assertStringContainsString('text or json', $result->getOutput());
+        self::assertStringNotContainsString('private', $result->getOutput());
+        self::assertDirectoryDoesNotExist($this->directory . '/data');
+    }
+
     /** Probes remove only their own records and release the lock on every run. */
     public function testRepeatableChecks(): void
     {

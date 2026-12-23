@@ -168,6 +168,27 @@ final class DoctorRemoteTest extends KernelTestCase
         self::assertSame(2, $this->http->getRequestsCount());
     }
 
+    /** Each requested probe reports its own outcome without identifying users or endpoints. */
+    public function testJsonRemoteChecks(): void
+    {
+        $this->http->setResponseFactory([
+            new MockResponse('', ['http_code' => 405]),
+            new MockResponse('private response', ['http_code' => 403]),
+        ]);
+        $result = $this->command(['type' => 'openapi'])->run(self::SERVICE + ['--format' => 'json']);
+        self::assertSame(Command::FAILURE, $result->statusCode);
+        $report = json_decode($result->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('fail', $report['status']);
+        self::assertSame(['status' => 'ok'], $report['checks']['connectivity']);
+        self::assertSame('fail', $report['checks']['catalog']['status']);
+        self::assertStringContainsString('mosaic:discover', $report['checks']['catalog']['hint']);
+        self::assertArrayNotHasKey('provider', $report['checks']);
+        self::assertSame(2, $this->http->getRequestsCount());
+        foreach (['private', 'alex', 'git', 'example.org'] as $sensitive) {
+            self::assertStringNotContainsString($sensitive, $result->getOutput());
+        }
+    }
+
     /** A metadata error terminates OIDC diagnostics before a key fetch. */
     public function testUntrustedMetadata(): void
     {

@@ -10,7 +10,6 @@ use App\Storage\Vault;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
-use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -44,97 +43,64 @@ final readonly class DoctorCommand
         #[Option('Probe the configured login provider without signing in a user')] bool $provider = false,
         #[Option('Check a fresh, visible catalog for one service ID without publishing it')] ?string $catalog = null,
         #[Option('Local user ID required for --connectivity and --catalog')] ?string $user = null,
+        #[Option('Report format (text or json)')] string $format = 'text',
     ): int {
+        $report = new DoctorReport($output, 'json' === $format);
+        if (!in_array($format, ['text', 'json'], true)) {
+            return $report->finish('Choose a supported format (text or json).');
+        }
         $needsUser = null !== $connectivity || null !== $catalog;
         if ($needsUser !== (null !== $user)) {
-            $output->writeln('Use --user with --connectivity or --catalog.');
-
-            return Command::INVALID;
-        }
-        $config = $this->localChecks($output);
-        if (!$config) {
-            if ($provider || null !== $user) {
-                $output->writeln('[SKIP] Remote checks require passing local checks.');
-            }
-
-            return Command::FAILURE;
+            return $report->finish('Use --user with --connectivity or --catalog.');
         }
 
-        return $this->remoteChecks($output, $config, $connectivity, $provider, $catalog, $user);
+        $config = $this->localChecks($report);
+        if ($config) {
+            $this->remoteChecks($report, $config, $connectivity, $provider, $catalog, $user);
+        } elseif ($provider || $needsUser) {
+            $requested = array_filter([
+                'connectivity' => null !== $connectivity, 'provider' => $provider, 'catalog' => null !== $catalog,
+            ]);
+            $report->skip('Remote checks require passing local checks.', ...array_keys($requested));
+        }
+
+        return $report->finish();
     }
 
     /** Report independent local failures together so an operator can fix them in one pass. */
-    private function localChecks(OutputInterface $output): ?GatewayConfig
+    private function localChecks(DoctorReport $report): ?GatewayConfig
     {
         $config = $this->configuration();
-        $checks = [
-            ['Configuration', static fn () => null !== $config, 'Run mosaic:validate for details.'],
-            ['Application cache', $this->cacheRoundTrip(...), 'Check cache permissions and available space.'],
-            ['Lock store', $this->exclusiveLock(...), 'Check LOCK_DSN and lock permissions.'],
-        ];
+        $report->check('configuration', static fn () => null !== $config);
+        $report->check('cache', $this->cacheRoundTrip(...));
+        $report->check('locks', $this->exclusiveLock(...));
         if ($this->keysPresent) {
-            $checks[] = ['Vault', $this->vaultRoundTrip(...), 'Check MOSAIC_VAULT_KEYS and var/data permissions.'];
-        }
-        $passed = $this->report($output, $checks);
-        if (!$this->keysPresent) {
-            $output->writeln('[SKIP] Vault. MOSAIC_VAULT_KEYS is unset.');
+            $report->check('vault', $this->vaultRoundTrip(...));
+        } else {
+            $report->skip('Vault. MOSAIC_VAULT_KEYS is unset.', 'vault');
         }
 
-        return $passed ? $config : null;
+        return $report->passed() ? $config : null;
     }
 
     /** Resolve probe targets from the same configuration that passed validation. */
     private function remoteChecks(
-        OutputInterface $output,
+        DoctorReport $report,
         GatewayConfig $config,
         ?string $connectivity,
         bool $provider,
         ?string $catalog,
         ?string $user,
-    ): int {
-        $checks = [];
+    ): void {
         if (null !== $connectivity) {
-            $checks[] = [
-                'Upstream reachability (HEAD)',
-                fn () => ($this->remote)()->connectivity($config, $connectivity, $user),
-                'Check service visibility, URL and TLS.',
-            ];
+            $report->check('connectivity', fn () => ($this->remote)()->connectivity($config, $connectivity, $user));
         }
         if ($provider) {
-            $checks[] = ['Login provider', fn () => ($this->remote)()->provider($config),
-                'Check the configured provider, its endpoints and TLS.'];
+            $report->check('provider', fn () => ($this->remote)()->provider($config));
         }
         if (null !== $catalog) {
-            $checks[] = ['Catalog', fn () => ($this->remote)()->catalog($config, $catalog, $user),
-                'Check access and run mosaic:discover with --report --dry-run.'];
+            $report->check('catalog', fn () => ($this->remote)()->catalog($config, $catalog, $user));
         }
-
-        return $this->report($output, $checks) ? Command::SUCCESS : Command::FAILURE;
-    }
-
-    /**
-     * Print only static labels and hints. Provider responses can trigger exceptions or type errors.
-     *
-     * @param list<array{string, callable(): bool, string}> $checks
-     */
-    private function report(OutputInterface $output, array $checks): bool
-    {
-        $success = true;
-        foreach ($checks as [$label, $check, $hint]) {
-            try {
-                $passed = $check();
-            } catch (\Throwable) {
-                $passed = false;
-            }
-            if ($passed) {
-                $output->writeln("<info>[OK]</info> $label");
-            } else {
-                $output->writeln("<error>[FAIL]</error> $label. $hint");
-                $success = false;
-            }
-        }
-
-        return $success;
     }
 
     /** Include validation of local OpenAPI documents. Keep file and service names out of deployment logs. */
@@ -142,7 +108,7 @@ final readonly class DoctorCommand
     {
         try {
             return $this->validate->validate(new SymfonyStyle(new ArrayInput([]), new NullOutput()));
-        } catch (\Exception) {
+        } catch (\Throwable) {
             return null;
         }
     }

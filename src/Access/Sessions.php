@@ -8,8 +8,10 @@ use App\Configuration\GatewayConfig;
 use App\Identity\IdentityFailure;
 use App\Identity\Providers;
 use App\OAuth\Server;
+use App\Storage\StorageFailure;
 use App\Storage\Vault;
 use App\Storage\VaultCipher;
+use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -102,21 +104,11 @@ final readonly class Sessions
         $name = 'mosaic.profile.' . hash('sha256', $key . $id);
         $item = $this->cache->getItem($name);
         $now = $this->clock->now()->getTimestamp();
-        if ('' === $principal->username && $item->isHit()) {
-            [$data, $expires] = $cipher->open($name, $item->get());
-            if ($expires > $now) {
-                return new Principal(
-                    $principal->id,
-                    $data['username'],
-                    $data['groups'],
-                    $principal->issuer,
-                    $data['claims'],
-                    $principal->subjectToken,
-                    $principal->expiresAt
-                );
-            }
-        }
         if ('' === $principal->username) {
+            $cached = $this->cachedProfile($principal, $cipher, $item, $now);
+            if (null !== $cached) {
+                return $cached;
+            }
             $principal = $this->providers->renew($config->security->provider, $principal);
         }
         $ttl = $config->security->ttl;
@@ -124,5 +116,35 @@ final readonly class Sessions
         $this->cache->save($item->set($cipher->seal($name, $data, $now + $ttl))->expiresAfter($ttl));
 
         return $principal;
+    }
+
+    /** Only the disposable profile may be rebuilt. A missing or unreadable copy requires fresh provider data. */
+    private function cachedProfile(
+        #[\SensitiveParameter] Principal $identity,
+        VaultCipher $cipher,
+        CacheItemInterface $item,
+        int $now,
+    ): ?Principal {
+        if (!$item->isHit() || !is_string($record = $item->get())) {
+            return null;
+        }
+        try {
+            [$data, $expires] = $cipher->open($item->getKey(), $record);
+        } catch (StorageFailure) {
+            return null;
+        }
+        if (null === $expires || $expires <= $now) {
+            return null;
+        }
+
+        return new Principal(
+            $identity->id,
+            $data['username'],
+            $data['groups'],
+            $identity->issuer,
+            $data['claims'],
+            $identity->subjectToken,
+            $identity->expiresAt
+        );
     }
 }

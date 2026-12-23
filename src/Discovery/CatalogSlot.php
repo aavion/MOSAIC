@@ -11,7 +11,7 @@ use App\Catalog\Connection;
  * Keep one replaceable listing per service and owner, even when automatic refresh is disabled.
  *
  * @phpstan-import-type Listing from RemoteTools
- * @phpstan-type Snapshot array{version: string, source: string|null, time: int, tools: Listing}
+ * @phpstan-type Snapshot array{version: string, source: string|null, time: int, interval?: int, tools: Listing}
  */
 final readonly class CatalogSlot
 {
@@ -50,6 +50,16 @@ final readonly class CatalogSlot
     }
 
     /**
+     * A missing interval identifies an older listing. Keep its tools and update its lifetime once.
+     *
+     * @param Snapshot|null $snapshot
+     */
+    public function matchesInterval(?array $snapshot): bool
+    {
+        return $this->interval === ($snapshot['interval'] ?? null);
+    }
+
+    /**
      * Store only fingerprints and validated upstream data. Permissions are evaluated on each read.
      *
      * @param Listing $tools
@@ -57,6 +67,9 @@ final readonly class CatalogSlot
      */
     public function snapshot(array $tools, int $time): array
     {
-        return ['version' => $this->version, 'source' => $this->revision, 'time' => $time, 'tools' => $tools];
+        return [
+            'version' => $this->version, 'source' => $this->revision,
+            'time' => $time, 'interval' => $this->interval, 'tools' => $tools,
+        ];
     }
 }

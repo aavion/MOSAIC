@@ -12,7 +12,7 @@ packages. The package license now matches the repository's MIT license.
 
 | Choice | Reason and trade-off |
 | --- | --- |
-| [league/commonmark](https://commonmark.thephpleague.com/2.x/security/) 2.10.15, BSD-3-Clause | Renders release notes with raw HTML escaped and bounded nesting. Adds four transitive packages. The five packages use about 2.4 MiB on the development machine. |
+| [league/commonmark](https://commonmark.thephpleague.com/2.x/security/) 2.11.1, BSD-3-Clause | Renders release notes with raw HTML escaped and bounded nesting. Adds four transitive packages. The five packages use about 2.4 MiB on the development machine. |
 | [mcp/sdk](https://github.com/modelcontextprotocol/php-sdk) 0.10.0, Apache-2.0 | Provides client and server transports, explicit tool registration, protocol validation and pagination types. Brings PSR and PHPDoc dependencies. Review minor updates while the API is pre-1.0. |
 | Symfony PSR HTTP Message Bridge 8.2.2 and Nyholm PSR-7 1.8.3, MIT | Connect Symfony requests to the SDK. The Symfony MCP bundle 0.15.0 requires SDK 0.9.x. Direct integration permits 0.10.0. |
 | Opis JSON Schema 2.6.3, Apache-2.0 | Also used by the SDK. Reuse it for YAML structure and selected tool inputs. |
@@ -21,7 +21,7 @@ packages. The package license now matches the repository's MIT license.
 | League OAuth2 Client 2.10.0, Guzzle 8.8.1 and Guzzle PSR-7 3.7.0, MIT | External authorization and token exchange use League's HTTP stack. Bound requests and disable redirects. Ordinary upstream calls still use Symfony HttpClient. |
 | Firebase PHP-JWT 7.3.1, BSD-3-Clause | Verify RS256 ID tokens against the configured issuer's published keys. |
 | Symfony LDAP 8.2.1, MIT | Production installations include the directory adapter and require PHP's LDAP extension. The component adds about 81 KiB of files. Its dependencies are already part of the production installation. Directory sign-in remains opt-in. |
-| PHPUnit 13.5.4, BSD-3-Clause, and Symfony BrowserKit 8.2.2, MIT | Exercise PHP 8.4-compatible unit tests and HTTP requests. CSS selectors are unnecessary for these tests. |
+| PHPUnit 13.5.5, BSD-3-Clause, and Symfony BrowserKit 8.2.2, MIT | Exercise PHP 8.4-compatible unit tests and HTTP requests. CSS selectors are unnecessary for these tests. |
 | devizzent/cebe-php-openapi 1.1.6, MIT, development only | Independently parses generated OpenAPI 3.0 documents. The original cebe/php-openapi 1.8.0 excludes Symfony YAML 8. The fork brings a second schema validator, kept out of production. |
 
 The locked runtime and development dependencies passed `composer audit --locked`
@@ -101,6 +101,43 @@ need a scan. Matching 1,001 names against 1,001 exact selectors and a
 single unrelated glob took a median of 0.38 ms across three local runs,
 compared with 168.70 ms when scanning all rules. This measures selection
 alone. A refresh checks for overlapping selectors before publication.
+
+## Internal review for 0.2.2
+
+The review followed configuration loading, authorization, catalog updates
+and workflow execution across HTTP and MCP. It also covered the operator
+commands, the assistant's disclosure rules and the release notice renderer.
+The regression tests use local files, simulated providers and a fake clock.
+
+| Area | Finding and change | Regression coverage |
+| --- | --- | --- |
+| Permissions | Empty generated includes could silently remove a selection. Reject the resulting empty selection. Preserve explicit `tools: []` on a service. | `ConfigLoaderTest` |
+| Login | A damaged short-lived profile blocked renewal. Fetch current claims again. A failed renewal ends the login. | `AuthorizationTest` |
+| Credentials | A vault error while starting or deleting a personal credential produced different errors on each transport. Report `credentials_unavailable` consistently. | `PersonalCredentialFlowTest` |
+| Contracts | Numeric service IDs could turn a map into a list. Preserve keys in credential actions, OpenAPI and unscoped CLI exports. | `RejectedCredentialTest`, `DiscoverCommandTest` |
+| Discovery | A refresh could report success after a failed cache write. Interval changes could leave an old expiry in place. Check publication and preserve the original import time when rescheduling. | `CatalogPublicationTest` |
+| Workflows | A history cache exception could hide a successful write. Keep the operation result and correlate all steps with one request ID. | `WorkflowExecutionTest` |
+| Logging | Route matches included raw queries and operation paths. Omit these values and verify the ID in Symfony's formatted logs and upstream MCP requests. | `RouteLoggerTest`, `RequestIdTest` |
+
+The [contract tests](../tests/Transport/TransportContractTest.php) compare
+the five default input schemas, validation errors and caller-specific
+views. The [example tests](../tests/Configuration/DocumentationExamplesTest.php)
+also found two missing includes in the design example. Both now ship with
+the other examples.
+
+The review kept one policy evaluator and one workflow dispatcher. The
+new diagnostics report shares check results between text and JSON.
+The HTTP client decorator handles request IDs for both tool transports
+and the assistant. External sign-in, token exchange and update checks use
+their existing clients.
+
+The [Ansible example](examples/ansible/README.md) ran in a disposable
+checkout with Ansible Core 2.20.1. Preview, apply, expanded permissions and
+rollback passed. Reapplying the same selection changed no files. An empty
+approval list failed without changing the active or previous profile.
+
+The [live acceptance checks](acceptance.md) and the beta review remain
+separate. No external accounts were used.
 
 ## Decisions for the next iteration
 

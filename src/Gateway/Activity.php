@@ -6,6 +6,8 @@ namespace App\Gateway;
 
 use App\Access\Principal;
 use App\Catalog\Entry;
+use App\Logging\RequestId;
+use Psr\Cache\CacheException;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -24,6 +26,7 @@ final readonly class Activity
         private ClockInterface $clock,
         private LockFactory $locks,
         private LoggerInterface $logger,
+        private ?RequestId $requests = null,
     ) {
     }
 
@@ -47,25 +50,31 @@ final readonly class Activity
     public function record(Principal $principal, string $operation, string $outcome, int $start, ?Entry $attempt): void
     {
         $event = [
-            'request_id' => bin2hex(random_bytes(12)),
+            'request_id' => $this->requests?->current() ?? bin2hex(random_bytes(12)),
             'time' => $this->clock->now()->format(DATE_ATOM),
             'operation' => $operation,
             'outcome' => $outcome,
             'duration_ms' => (int) ((hrtime(true) - $start) / 1e6),
         ];
-        $this->logger->info('MOSAIC operation', $event + [
-            'principal' => $principal->key(),
-            'tool' => $attempt?->operation->name,
-        ]);
-        if ($attempt) {
-            $last = $this->cache->getItem('mosaic.last.' . $principal->key() . '.' . $attempt->service->targetKey());
-            $this->cache->save($last->set(['time' => $event['time'], 'outcome' => $outcome])->expiresAfter(3600));
-        }
-
+        $this->logger->info(
+            'MOSAIC operation={operation} outcome={outcome} duration_ms={duration_ms} request_id={request_id}',
+            $event + [
+                'principal' => $principal->key(),
+                'service' => $attempt?->service->id,
+                'tool' => $attempt?->operation->name,
+            ]
+        );
         try {
+            if ($attempt) {
+                $key = 'mosaic.last.' . $principal->key() . '.' . $attempt->service->targetKey();
+                $last = $this->cache->getItem($key);
+                $this->cache->save($last->set(['time' => $event['time'], 'outcome' => $outcome])->expiresAfter(3600));
+            }
             $this->append($principal, $event);
-        } catch (LockException) {
-            $this->logger->warning('Activity history lock unavailable.');
+        } catch (CacheException | LockException) {
+            $this->logger->warning('Activity history unavailable. request_id={request_id}', [
+                'request_id' => $event['request_id'],
+            ]);
         }
     }
 

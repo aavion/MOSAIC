@@ -84,6 +84,17 @@ Set `MOSAIC_CONFIG` to a YAML path relative to `config/`. Each `file` entry in
 Includes use that same root even when nested. The loader rejects cycles, YAML
 aliases and paths outside the root. Jinja rendering belongs in Ansible.
 
+The [design example](concept.md#configuration-and-catalog) includes
+[Git selectors](examples/git-tools.yaml) and [help text](examples/instructions.yaml).
+Copy both files to `config/mosaic/` to use those includes. The example uses
+`ALEX_API_KEY_HASH` for the local verifier and `MOSAIC_IDP_SECRET` for the
+[external login](authentication.md#set-up-the-gateway).
+
+Run `php bin/phpunit --filter DocumentationExamplesTest` to check the example
+profiles, local OpenAPI inputs and YAML snippets offline. The test checks
+the Ansible playbook's YAML and preview defaults. Follow the
+[Ansible guide](examples/ansible/README.md) to render and deploy the template.
+
 For HTTP connections, declare a fixed HTTPS server and a list of operations
 as in [weather.yaml](examples/weather.yaml). GET maps properties to query
 parameters. POST sends a JSON object. Omit `inputSchema` for operations
@@ -121,7 +132,9 @@ The unique service prefix has one to four lowercase letters or digits. Use
 unprefixed names in configuration and qualified names like `gh_create_issue`
 in client calls. Omit `tools` or use an empty list to admit all discoverable
 operations to policy evaluation. With selectors, use disjoint names or globs.
-An overlap blocks the listing. Discovery never writes configuration.
+An overlap blocks the listing. If a nonempty list of file references expands
+to zero selectors, validation fails. This prevents an empty generated file
+from admitting every operation. Discovery never writes configuration.
 
 The global policy defaults to `deny`. A matching `deny` group vetoes every grant.
 Each nonempty `permit` list must match. A matching grant precedes the fallback
@@ -219,6 +232,13 @@ until manual refresh or cache loss. A change to a local specification takes
 effect even at interval zero. The next lookup reimports that service without
 using its previous revision as a fallback.
 
+When the interval changes, the next normal lookup adjusts the lifetime
+of a cached listing under the same lock used for refreshes. The new
+interval starts at the last successful import. A listing that expired
+before this lookup must be fetched again. An explicit refresh reports
+`discovery_cache_failure` if it cannot save the new listing. A dry run
+never writes the discovery cache.
+
 MOSAIC keeps one listing per service and user. A change to the user's groups,
 the upstream address or the credential invalidates the previous listing for
 that context. A successful discovery replaces the old version in place.
@@ -260,7 +280,8 @@ php bin/console mosaic:discover --user=local-alex --format=json
 
 The command requires a local user ID. The default export for one service
 produces a reusable `tools` list of visible, selected operations. Without
-a service, output is keyed by service ID. Choose at most one report mode.
+a service, output is a map keyed by service ID, including for numeric IDs
+and empty results. Choose at most one report mode.
 
 - `--report` shows qualified tools, access decisions and input schemas. The
   `unsupported` list pairs visible upstream names with a reason code.
@@ -295,7 +316,8 @@ file under `config/mosaic/` and reference it with
 `tools: [{file: mosaic/approved.yaml}]` on the same connection. Run
 `mosaic:validate` before deployment. Validation checks local specifications
 offline and warns about unsupported selected operations. An empty export
-fails because importing an empty list would enable every discovered name.
+fails because an explicit `tools: []` on the service would enable every
+discovered name allowed by policy.
 
 A request holding the catalog lock refreshes it synchronously. Other readers
 can use a complete snapshot for up to five minutes after expiry. Cold readers
@@ -424,3 +446,5 @@ messages from upstreams are limited to 1 MiB. Activity history keeps the last
 20 events in a per-user cache with a one-hour idle timeout. `status` reports
 the last observed call per service without making health probes. Configure
 the Symfony logger to retain info-level events if you need an audit trail.
+Use the [request ID](operations.md#trace-a-request) to match log entries
+and workflow steps with an HTTP response.

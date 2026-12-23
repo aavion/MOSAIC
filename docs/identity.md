@@ -144,7 +144,8 @@ auth:
 ```
 
 Set `claims_ttl` to 10 through 300 seconds. The default is 60. MOSAIC
-refreshes the profile on demand. A changed subject, expired login or failed
+refreshes the profile on demand. If the cached profile is unreadable, MOSAIC
+asks the provider for fresh data. A changed subject, expired login or failed
 lookup requires a new login. The provider's access token stays separate from
 the gateway bearer token. MOSAIC keeps the provider token in the encrypted
 login record to renew UserInfo or perform token exchange. The login ends at

@@ -9,6 +9,7 @@ use App\Catalog\OpenApiSource;
 use App\Discovery\RemoteTools;
 use App\Gateway\Deadline;
 use App\Gateway\ToolFailure;
+use App\Logging\UpstreamClient;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -21,7 +22,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 final readonly class OpenApiUpstream
 {
     public function __construct(
-        #[Autowire(service: 'mosaic.upstream_client')] private HttpClientInterface $http,
+        #[Autowire(service: UpstreamClient::class)] private HttpClientInterface $http,
         private Importer $importer = new Importer(),
     ) {
     }

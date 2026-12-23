@@ -27,7 +27,7 @@ services:
         class: Symfony\Contracts\HttpClient\HttpClientInterface
         factory: ['Symfony\Component\HttpClient\HttpClient', create]
 
-    # Route matches include the full URI. Redact only the routing logger's OAuth context.
+    # Correlate route matches and remove private request values from the routing context.
     mosaic.router_listener:
         parent: router_listener
         decorates: router_listener

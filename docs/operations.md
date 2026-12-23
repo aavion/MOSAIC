@@ -11,7 +11,8 @@ or scheduled job is required.
 Use PHP 8.4.1 or later with LDAP and Sodium. The
 [Apache and Nginx guide](web-server.md) covers both web servers.
 A production archive includes its dependencies. For a source checkout,
-use Composer 2 to install the versions in `composer.lock`. Set
+use Composer 2 with plugin API 2.2 or later to install the versions in
+`composer.lock`. Set
 `APP_ENV=prod` and `APP_DEBUG=0` for both deployment and web requests.
 Supply a separate random `APP_SECRET` through the process environment.
 Set the [public origin](configuration.md#public-origin) in `DEFAULT_URI`
@@ -169,6 +170,60 @@ Check `GET /readyz` for HTTP 200. Then fetch `/openapi.json` with a
 test account and check for an expected tool. The default empty configuration
 can pass readiness. If the catalog differs from the CLI result, check the
 environment passed to PHP by the web server.
+
+### Trace a request
+
+MOSAIC generates a fresh `X-Request-ID` response header for each HTTP
+request, including rejected requests. Incoming values are ignored.
+Look for `request_id=<value>` in Symfony's info-level route and operation
+logs. The same ID appears in the caller's `user` activity and in each
+workflow step. A workflow with several operations shares a single ID.
+This ID is independent of the MCP JSON-RPC message ID.
+
+MOSAIC sends the ID to upstream tool services, remote catalog endpoints
+and the configured assistant. A custom authentication header named
+`X-Request-ID` takes precedence for that destination. Avoid that name
+for credentials if the upstream logs request IDs. The update feed and
+identity provider receive no tracing header from MOSAIC.
+
+The route logger removes query strings and dynamic operation paths.
+[Web server and proxy logs](web-server.md) need their own configuration.
+When reporting a problem, share the request ID and the observed error
+code. Keep request bodies, tokens and URLs with query strings private.
+
+### Read diagnostics in automation
+
+Use `php bin/console mosaic:doctor --format=json` to capture one JSON object
+on standard output. Text remains the default. Keep standard error separate
+when parsing the output in Ansible or Semaphore.
+
+```json
+{
+  "schema": 1,
+  "status": "ok",
+  "checks": {
+    "configuration": {"status": "ok"},
+    "cache": {"status": "ok"},
+    "locks": {"status": "ok"},
+    "vault": {"status": "skip", "hint": "Vault. MOSAIC_VAULT_KEYS is unset."}
+  }
+}
+```
+
+Use the check IDs and status values for decisions. The optional `hint` is
+for people. The top-level `status` matches the process exit code.
+
+| Status | Exit code | Meaning |
+| --- | ---: | --- |
+| `ok` | 0 | All required checks passed. An unconfigured vault may be skipped. |
+| `fail` | 1 | At least one check failed. |
+| `invalid` | 2 | The combination of probe and user options is invalid. No checks ran. |
+
+Each check has status `ok`, `fail` or `skip`. Only explicitly requested
+probes add `connectivity`, `catalog` or `provider` to `checks`. A failed
+local check marks each requested probe as `skip` and prevents network access.
+If a deployment requires a vault, also check that `checks.vault.status`
+equals `ok`.
 
 ### Probe a configured service or login provider
 

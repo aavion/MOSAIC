@@ -27,18 +27,20 @@ PHPStan (MIT) and PHP_CodeSniffer (BSD-3-Clause) are development dependencies.
 Neither adds a transitive package to the lock file. Production installations
 using `composer install --no-dev` omit both tools.
 
-## Local 0.2.1 verification
+## Local 0.2.2 verification
 
-On 2026-12-21, fresh Composer installations on PHP 8.4.29, 8.5.14 and
-8.6.1 each passed all 652 tests with 3,230 assertions on PHPUnit 13.5.4.
+On 2026-12-23, fresh Composer installations on PHP 8.4.29, 8.5.14 and
+8.6.1 each passed all 714 tests with 3,758 assertions on PHPUnit 13.5.5.
 PHPStan, PHP_CodeSniffer, the Symfony checks and MOSAIC diagnostics
 with a temporary vault key passed on all three versions. The
 [production archive](operations.md#build-a-production-archive) passed
-extraction and vault checks under PHP 8.4 and 8.6.
+extraction and vault checks under PHP 8.4 and 8.6. The
+[internal review](review.md#internal-review-for-022) records the cases
+covered by the new regression tests and the local Ansible run.
 
 ## Dependency review
 
-On 2026-12-21, Composer 2.9.5 reported no matching security advisories
+On 2026-12-23, Composer 2.9.5 reported no matching security advisories
 or abandoned packages in [composer.lock](../composer.lock). This check
 covers the published metadata available on that date.
 
@@ -53,13 +55,33 @@ The table counts each package once. Composer also lists GPL options for
 license files and copyright notices in release archives, including the
 `NOTICE` files in `opis/json-schema` and `opis/string`.
 
-Composer found no newer releases for the 76 production and 33 development
-packages on the configured PHP platform. Check the support horizon for
+The 0.2.2 lock updates the direct production dependency `league/commonmark`
+from 2.10.15 to 2.11.1 for
+[GHSA-3jp3-hwvj-8g9p](https://github.com/thephpleague/commonmark/security/advisories/GHSA-3jp3-hwvj-8g9p).
+MOSAIC uses the core Markdown extension. It does not enable the affected
+table or table of contents extensions. The audit covers the package
+version. The following SHA-256 digests identify the reviewed lock files.
+
+| Revision | SHA-256 of `composer.lock` |
+| --- | --- |
+| 0.2.1 (`5844952`) | `53b6951c06e93dff76122c68db2c1f4620799ccd62468d9c1a5ce22891aa11da` |
+| 0.2.2 | `04d83614e4301f9f3694793b58363368a8599826c4957a458156020d8bc0e12a` |
+
+A separate targeted update moved `php-http/discovery` to 1.22.0,
+PHPStan to 2.4.1, PHPUnit to 13.5.5 and `phpunit/php-code-coverage`
+to 14.7.0. No packages were added or removed. Composer found no newer
+releases for the 109 locked packages on the configured PHP platform.
+The discovery plugin now requires Composer 2 plugin API 2.2 or later.
+
+Check the support horizon for
 [`defuse/php-encryption` 2.4.0](https://github.com/defuse/php-encryption#php-encryption)
 before release. Its README promises support through at least 2024-01-01.
 Both MOSAIC and `league/oauth2-server` require this package.
 
 Repeat the review after dependency changes and before publication.
+Check transitive dependencies as well as direct requirements. Preview
+targeted changes with `composer update vendor/package --dry-run` and
+review the platform constraints and lock diff before applying them.
 The audit and version comparison need network access.
 
 ```sh

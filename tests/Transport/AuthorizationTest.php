@@ -10,6 +10,8 @@ use App\Identity\ProviderHttp;
 use App\Storage\Vault;
 use App\Tests\Fixtures\BrowserPage;
 use App\Tests\Fixtures\OpenIdProvider;
+use GuzzleHttp\Psr7\Response;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -186,6 +188,38 @@ final class AuthorizationTest extends WebTestCase
         self::assertSame(2, $this->upstream->getRequestsCount());
         $this->post('/oauth/revoke', ['client_id' => $this->grant['client_id'], 'token' => $next['refresh_token']]);
         $this->call($next, 401);
+    }
+
+    /** Discard an unreadable cached copy and require a current profile for the same login. */
+    #[TestWith(['truncated', true])]
+    #[TestWith([false, true])]
+    #[TestWith(['truncated', false])]
+    public function testUnreadableProfileCache(string|bool $value, bool $renew): void
+    {
+        $cache = new class extends ArrayAdapter {
+            /** Keep this isolated cache across browser requests, as the deployment's filesystem adapter does. */
+            public function reset(): void
+            {
+            }
+        };
+        self::getContainer()->set('cache.app', $cache);
+        $pair = $this->login();
+        $keys = array_keys($cache->getValues());
+        $name = array_find($keys, static fn ($key) => str_starts_with($key, 'mosaic.profile.'));
+        self::assertNotNull($name);
+        $cache->save($cache->getItem($name)->set($value));
+        if ($renew) {
+            $this->provider->revokeGroup();
+        } else {
+            $this->provider->responses->append(new Response(503));
+        }
+
+        $this->call($pair, $renew ? 404 : 401);
+        self::assertCount(0, $this->provider->responses);
+        $this->provider->revokeGroup();
+        $this->call($pair, $renew ? 404 : 401);
+        self::assertCount(2, $this->provider->responses);
+        self::assertSame(0, $this->upstream->getRequestsCount());
     }
 
     /** A rejected consent or mismatched CSRF value cannot redirect to the provider. */
