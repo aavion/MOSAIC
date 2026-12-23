@@ -1,6 +1,6 @@
 {
     "name": "aavion/mosaic",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "description": "A file-based MCP gateway for discovering and calling tools across services.",
     "type": "project",
     "license": "MIT",

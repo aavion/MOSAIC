@@ -7,10 +7,11 @@ One gateway for many services. Five tools by default.
 [Configuration](docs/configuration.md) · [Authentication](docs/authentication.md) · [Workflows](docs/workflows.md) · [Assistant](docs/assistant.md) · [Operations](docs/operations.md) · [Design](docs/concept.md) · [Implementation plan](docs/implementation-plan.md) · [Security](SECURITY.md)
 
 > [!NOTE]
-> Development preview. Connect MCP servers, import OpenAPI 3.0 and 3.1
-> operations or declare HTTP calls in YAML. Clients can use Streamable HTTP
-> or an authenticated OpenAPI document. Sign in with a local API key or
-> use OAuth with an external identity provider or LDAP.
+> Development preview. Connect MCP servers, import Swagger 2.0 or OpenAPI
+> 3.0 and 3.1 operations from JSON or YAML, or declare HTTP calls in YAML.
+> Clients can use Streamable HTTP or an authenticated OpenAPI document.
+> Sign in with a local API key or use OAuth with an external identity
+> provider or LDAP.
 > The default installation accepts no credentials.
 
 ## Find a tool without loading the entire catalog

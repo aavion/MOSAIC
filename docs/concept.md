@@ -110,7 +110,7 @@ their own prefix and use the same registry.
 | Connection type | Source of operations |
 | --- | --- |
 | `mcp` | Paginated MCP tool discovery over Streamable HTTP |
-| `openapi` | Operations from local JSON or YAML files or an HTTPS path under the configured API base |
+| `openapi` | Swagger 2.0 or OpenAPI 3.0 and 3.1 operations from local JSON or YAML files or an HTTPS path under the configured API base |
 | `http` | Explicit method, path, parameter mappings and schemas |
 | `virtual` | Declarative sequences of qualified calls |
 | `stdio` | Optional local MCP process with fixed operator-defined command and arguments |
@@ -154,9 +154,12 @@ use. A nonempty list selects explicit names, file entries or glob matches
 such as `get_*`. Reject a nonempty selection that expands to zero entries.
 Fetch missing schemas as needed. Apply all matching group
 restrictions and reject ambiguous overrides. Discovery never changes YAML.
-For OpenAPI, use the operation ID or derive a stable name from method and
-path. Resolve supported component references within the same document. Bind
-path and query parameters by name and reserve `body` for JSON payloads.
+Detect Swagger 2.0 and OpenAPI 3.0 or 3.1 from the document. Read each
+format directly into the same argument schema and HTTP mapping. Use the
+operation ID or derive a name from the method and path. Normalize long or
+non-portable names with a stable suffix. Reject collisions before publication.
+Resolve references within the same document. Bind path and query parameters
+by name and reserve `body` for JSON payloads.
 Represent supported [OpenAPI inputs](openapi-inputs.md) with the same
 effective constraints in MCP, direct HTTP and generated documents.
 Use only the configured API base for discovery and execution. Keep unsupported

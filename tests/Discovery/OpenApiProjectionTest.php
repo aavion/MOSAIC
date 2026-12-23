@@ -11,6 +11,39 @@ use PHPUnit\Framework\TestCase;
 /** Exercise OpenAPI projection with malformed branches and alternate query styles. */
 final class OpenApiProjectionTest extends TestCase
 {
+    /** Ignore documentation in schema positions while keeping literal names, defaults and bounds. */
+    public function testAnnotations(): void
+    {
+        $tools = (new Importer())->parse(<<<'YAML'
+            openapi: 3.1.0
+            info: {title: Demo, version: '1'}
+            paths:
+              /records:
+                post:
+                  summary: ' '
+                  description: Create record
+                  requestBody:
+                    content:
+                      application/json:
+                        schema:
+                          type: object
+                          example: {example: abc}
+                          properties:
+                            example: {type: string, default: abc, examples: [xyz], minLength: 3}
+                get:
+                  parameters:
+                    - name: filter
+                      in: query
+                      schema: {type: string, pattern: '^[a-z]+$', example: abc}
+            YAML);
+        self::assertSame('Create record', $tools['post_records']['description']);
+        $body = $tools['post_records']['inputSchema']['properties']->body;
+        self::assertObjectNotHasProperty('example', $body);
+        $field = (object) ['type' => 'string', 'default' => 'abc', 'minLength' => 3];
+        self::assertEquals($field, $body->properties->example);
+        self::assertSame('unsupported_upstream_schema', $tools['get_records']['error']);
+    }
+
     /** A component used in the body keeps its original bounds when also used in a query. */
     public function testArrayEncodingAndIsolation(): void
     {

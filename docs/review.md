@@ -32,14 +32,18 @@ after each dependency update. Composer 2.9.5 itself emits a PHP 8.6
 ## OpenAPI import
 
 The importer covers an [explicit subset](configuration.md#import-an-openapi-service)
-of [OpenAPI 3.0](https://spec.openapis.org/oas/v3.0.4.html#operation-object)
+of [Swagger 2.0](https://spec.openapis.org/oas/v2.0.html),
+[OpenAPI 3.0](https://spec.openapis.org/oas/v3.0.4.html#operation-object)
 and [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html#operation-object).
 It reads operation inputs and binds them to the operator's API base. Full
 document validation and upstream response schema validation are outside this
 preview. The generated client document still targets OpenAPI 3.0.3.
 
 PHP JSON and Symfony YAML preserve the distinction between maps and lists.
-The importer resolves only local component references in supported positions.
+The two readers share a bounded resolver for local references, input
+validation and HTTP mappings. Swagger inputs go directly into this model.
+The [offline report](openapi-inputs.md#swagger-import-checks) records
+the supported operations and exclusions from twelve public documents.
 The independent test parser stays in development. Its file reader can resolve
 external references and its object model targets 3.0. Opis checks input
 schemas and request arguments with default insertion disabled. This change

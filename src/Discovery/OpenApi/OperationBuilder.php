@@ -7,13 +7,21 @@ namespace App\Discovery\OpenApi;
 use App\Catalog\HttpMapping;
 use App\Gateway\ToolFailure;
 
-/** Convert one OpenAPI operation into the public argument contract and private HTTP mapping. */
+/** Build one shared gateway contract from a Swagger or OpenAPI operation. */
 final readonly class OperationBuilder
 {
-    private const SCALARS = ['string', 'number', 'integer', 'boolean'];
+    private References $references;
+    private OpenApiReader|SwaggerReader $reader;
+    private bool $requiresResponses;
 
-    public function __construct(private References $references, private bool $requiresResponses)
+    /** Share a bounded reference resolver across all operations in this document. */
+    public function __construct(\stdClass $document)
     {
+        $this->references = new References($document);
+        $this->reader = isset($document->swagger)
+            ? new SwaggerReader($this->references, $document)
+            : new OpenApiReader($this->references);
+        $this->requiresResponses = isset($document->swagger) || str_starts_with($document->openapi, '3.0.');
     }
 
     /**
@@ -26,83 +34,40 @@ final readonly class OperationBuilder
         if (!in_array($method, ['get', 'post', 'put', 'patch', 'delete'], true)) {
             throw new ToolFailure('unsupported_method', 503);
         }
-        $description = $operation->summary ?? $operation->description ?? strtoupper($method) . ' ' . $path;
         $checkResponses = $this->requiresResponses || property_exists($operation, 'responses');
-        if (!is_string($description) || ($checkResponses && !($operation->responses ?? null) instanceof \stdClass)) {
+        if ($checkResponses && !($operation->responses ?? null) instanceof \stdClass) {
             throw new ToolFailure('invalid_operation', 503);
         }
 
-        [$properties, $required, $locations] = $this->parameters($item, $operation);
-        $this->checkPath($path, $locations['path']);
-        $body = property_exists($operation, 'requestBody');
-        if ($body) {
-            if ('get' === $method || isset($properties['body'])) {
-                throw new ToolFailure('ambiguous_request_body', 503);
-            }
-            $properties['body'] = $this->body($operation->requestBody, $required);
-        }
-        $schema = ['type' => 'object', 'properties' => (object) $properties, 'additionalProperties' => false];
-        if ($required) {
-            $schema['required'] = $required;
+        // Operation parameters override the same name and location inherited from the path.
+        $parameters = $this->index($operation) + $this->index($item);
+        $inputs = $this->reader->read($operation, $parameters);
+        $mapping = $inputs->mapping();
+        $this->checkPath($path, $mapping->pathParameters);
+        if ('get' === $method && $mapping->hasBody) {
+            throw new ToolFailure('ambiguous_request_body', 503);
         }
 
         return [
-            'description' => $description, 'method' => strtoupper($method), 'path' => $path,
-            'mapping' => new HttpMapping($locations['path'], $locations['query'], $body, $locations['arrays']),
-            'inputSchema' => $schema,
+            'description' => $this->description($operation, $method, $path),
+            'method' => strtoupper($method), 'path' => $path,
+            'mapping' => $mapping, 'inputSchema' => $inputs->schema(),
         ];
     }
 
-    /**
-     * Operation parameters override the same name and location inherited from the path.
-     *
-     * @return array{
-     *     array<string, \stdClass>, list<string>,
-     *     array{path: list<string>, query: list<string>, arrays: array<string, bool>}
-     * }
-     */
-    private function parameters(\stdClass $item, \stdClass $operation): array
+    /** Prefer a useful summary over long documentation. Generated operations may leave both blank. */
+    private function description(\stdClass $operation, string $method, string $path): string
     {
-        $properties = $required = [];
-        $locations = ['path' => [], 'query' => [], 'arrays' => []];
-        $parameters = $this->index($operation) + $this->index($item);
-        foreach ($parameters as $parameter) {
-            $name = $parameter->name;
-            $in = $parameter->in;
-            if (isset($properties[$name]) || !$this->supported($parameter)) {
-                throw new ToolFailure('unsupported_parameter', 503);
+        foreach ([$operation->summary ?? '', $operation->description ?? ''] as $text) {
+            if (!is_string($text)) {
+                throw new ToolFailure('invalid_operation', 503);
             }
-            $schema = $this->references->schema($parameter->schema ?? null);
-            if (!in_array($schema->type ?? null, self::SCALARS, true)) {
-                $locations['arrays'][$name] = $this->queryArray($parameter, $schema);
-            }
-            if (!isset($schema->description) && is_string($parameter->description ?? null)) {
-                $schema->description = $parameter->description;
-            }
-            $properties[$name] = $schema;
-            $locations[$in][] = $name;
-            if ($parameter->required ?? false) {
-                $required[] = $name;
+            if ('' !== trim($text)) {
+                return $text;
             }
         }
 
-        return [$properties, $required, $locations];
-    }
-
-    /** Return the form explode flag. Empty query arrays have no unambiguous representation. */
-    private function queryArray(\stdClass $parameter, \stdClass $schema): bool
-    {
-        if (
-            'query' !== $parameter->in || 'array' !== ($schema->type ?? null)
-            || !in_array($schema->items->type ?? null, self::SCALARS, true)
-        ) {
-            throw new ToolFailure('unsupported_parameter_type', 503);
-        }
-        if (!property_exists($schema, 'minItems') || in_array($schema->minItems, [0, 0.0], true)) {
-            $schema->minItems = 1;
-        }
-
-        return $parameter->explode ?? true;
+        return strtoupper($method) . ' ' . $path;
     }
 
     /**
@@ -122,8 +87,10 @@ final readonly class OperationBuilder
         foreach ($node->parameters as $raw) {
             $param = $this->references->resolve($raw, 'parameters');
             if (
-                !is_string($param->name ?? null) || !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $param->name)
-                || !in_array($param->in ?? null, ['path', 'query'], true)
+                !is_string($param->name ?? null) || '' === trim($param->name)
+                || !in_array($param->in ?? null, ['path', 'query', 'body'], true)
+                // A Swagger body name is a documentation label. It never becomes an argument or URL key.
+                || ('body' !== $param->in && !preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}\z/', $param->name))
             ) {
                 throw new ToolFailure('unsupported_parameter', 503);
             }
@@ -135,20 +102,6 @@ final readonly class OperationBuilder
         }
 
         return $result;
-    }
-
-    /** Headers, cookies and nonstandard serialization are never derived from client arguments. */
-    private function supported(\stdClass $parameter): bool
-    {
-        $path = 'path' === $parameter->in;
-        $style = $path ? 'simple' : 'form';
-
-        return (!$path || true === ($parameter->required ?? false))
-            && (!property_exists($parameter, 'required') || is_bool($parameter->required))
-            && (!property_exists($parameter, 'explode') || is_bool($parameter->explode))
-            && (!property_exists($parameter, 'style') || $parameter->style === $style)
-            && !property_exists($parameter, 'content')
-            && (!property_exists($parameter, 'allowReserved') || false === $parameter->allowReserved);
     }
 
     /**
@@ -174,27 +127,5 @@ final readonly class OperationBuilder
         if (array_diff($names, $parameters) || array_diff($parameters, $names)) {
             throw new ToolFailure('unbound_path_parameter', 503);
         }
-    }
-
-    /**
-     * JSON payloads stay under body so callers cannot confuse them with query fields.
-     *
-     * @param list<string> $required
-     */
-    private function body(mixed $node, array &$required): \stdClass
-    {
-        $body = $this->references->resolve($node, 'requestBodies');
-        $json = $body->content->{'application/json'} ?? null;
-        if (
-            !$json instanceof \stdClass || !isset($json->schema)
-            || (property_exists($body, 'required') && !is_bool($body->required))
-        ) {
-            throw new ToolFailure('unsupported_request_body', 503);
-        }
-        if ($body->required ?? false) {
-            $required[] = 'body';
-        }
-
-        return $this->references->schema($json->schema);
     }
 }

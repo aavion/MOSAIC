@@ -144,6 +144,12 @@ an otherwise permitted operation visible but blocked even after a group grant.
 
 ## Import an OpenAPI service
 
+Use `type: openapi` for Swagger 2.0 and OpenAPI 3.0 or 3.1. MOSAIC reads
+the version from the document. A local `specs: mosaic/service.yml` or
+a remote `specs: /swagger.yaml` works without a conversion step. In YAML,
+quote the Swagger version as `swagger: "2.0"` so it stays a string. See
+[Swagger inputs](openapi-inputs.md#swagger-20) for request formats.
+
 Use the [tracker profile](examples/openapi.yaml) with the local key from
 the first section. In a fresh checkout, use that profile in place of
 `docs/examples/mosaic.yaml`. For an existing profile, copy only the tracker
@@ -168,7 +174,8 @@ uses a reserved host. Set `server` to your own compatible API before calling it.
 | No `specs` key | HTTPS GET to the configured API base plus `/openapi.json` |
 
 With `server: https://tracker.example.org/v1`, the default URL ends in
-`/v1/openapi.json`. MOSAIC ignores document servers and security schemes.
+`/v1/openapi.json`. Include the API base path in `server`. MOSAIC ignores
+document servers, `host`, `schemes`, `basePath` and security schemes.
 Only the configured connection supplies credentials for the download and
 calls. URLs in `specs`, redirects, YAML aliases and external references are
 disabled. Specification files and downloads are limited to 2 MiB.
@@ -176,16 +183,21 @@ disabled. Specification files and downloads are limited to 2 MiB.
 MOSAIC uses `operationId` when present. Otherwise it joins the lowercase
 method and path with runs of punctuation replaced by underscores.
 For example, `GET /projects/{project}/issues` becomes `get_projects_project_issues`.
-Names must start with an ASCII letter or digit and contain at most 63 letters,
-digits, underscores, dots or hyphens before prefixing. Duplicate or invalid
-names fail discovery for the service.
+MOSAIC preserves names that start with an ASCII letter or digit and contain
+at most 63 ASCII letters, digits, underscores, dots or hyphens. For longer
+names or other characters, it uses up to 46 safe characters, an underscore
+and 16 hexadecimal digits derived from the full name. MOSAIC then prepends
+the service prefix. Use the names from `mosaic:discover` as selectors.
+Empty IDs, control characters and duplicate names still fail discovery for
+the service. After an upgrade, review `--diff --dry-run` before refreshing
+a catalog, especially when using automatic selection or wildcards.
 
 ### Map an operation to arguments
 
-The importer reads `paths` in OpenAPI 3.0.x and 3.1.x documents. It supports
+Both importers read operations from `paths`. They support
 GET, POST, PUT, PATCH and DELETE. A scalar path argument must fill a whole
 segment. Query parameters accept scalars and nonempty arrays of scalars
-in form style, with repeated names or comma-separated values. A parameter
+with repeated names or comma-separated values. A parameter
 on an operation overrides one with the same name and location on its path.
 Put a JSON request payload under `body` for methods other than GET.
 The gateway rejects ambiguous names across locations. These are the MCP
@@ -216,7 +228,7 @@ See the [OpenAPI input guide](openapi-inputs.md) for query serialization,
 compatible `allOf` combinations and the effective bounds of `int32` and
 `int64`. The latter is limited to integers between −(2⁵³−1) and 2⁵³−1.
 
-OpenAPI inputs may reference local entries in `components.parameters`,
+OpenAPI 3 inputs may reference local entries in `components.parameters`,
 `components.requestBodies` and `components.schemas`. References must stand
 alone. A tool with an unsupported input, such as a required header, a
 multipart-only body, `pattern` or `oneOf`, stays out of the callable catalog.

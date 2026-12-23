@@ -66,7 +66,8 @@ final readonly class HttpExecutor
             return 'GET' === $tool->method ? ['query' => (array) $arguments] : ['json' => $arguments];
         }
 
-        $options = [];
+        // Prefer JSON when the API also serves other formats. Keep vendor-specific JSON types available.
+        $options = ['headers' => ['Accept' => 'application/json, */*;q=0.1']];
         if ($tool->mapping->hasBody && property_exists($arguments, 'body')) {
             // The HttpClient json option treats a null value as an omitted request body.
             $options['body'] = json_encode($arguments->body, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);

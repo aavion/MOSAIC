@@ -191,7 +191,7 @@ The Semaphore test is part of phase 10.
 The [discovery measurements](review.md#phase-9-discovery-checks) cover both
 document sizes, eight delayed HTTPS services and the storage used after
 credential rotation. The [OpenAPI input report](openapi-inputs.md#offline-import-checks)
-records two public specifications. Run `php bin/phpunit` for the transport,
+records two OpenAPI 3 specifications. Run `php bin/phpunit` for the transport,
 cache, import and diagnostic tests. The
 [operator probes](operations.md#probe-a-configured-service-or-login-provider)
 were verified with simulated providers and an isolated vault.
@@ -203,6 +203,16 @@ were verified with simulated providers and an isolated vault.
 - [x] Check the documented YAML examples and transport contracts in PHPUnit.
 - [x] [Review](review.md#internal-review-for-022) permission changes, credential errors,
   catalog publication and workflow failures. Cover corrections with regression tests.
+
+### Import Swagger 2.0 (0.2.3)
+
+- [x] Read Swagger 2.0 JSON and YAML directly on `openapi` connections.
+  Reuse input validation, HTTP mappings, access rules and OpenAPI output.
+- [x] Keep selectors stable for long and non-portable IDs. Ignore schema
+  examples while preserving constraints and literal property names.
+- [x] Exercise local and remote discovery and both transports with synthetic
+  data. [Check public specs offline](openapi-inputs.md#swagger-import-checks)
+  outside the repository. Live acceptance stays in phase 10.
 
 ## 10. Verify real integrations (0.3.x-dev)
 
@@ -228,7 +238,42 @@ cover the browser and both transports. The four live checks remain open.
 and observed results. Keep credentials, personal data and private catalogs
 out of the report. Record skipped integrations separately.
 
-## 11. Review the beta (0.9.x-beta)
+## 11. Reuse upstream operations and track jobs (0.4.x-dev)
+
+Use a Semaphore task as the first example. Keep the features available to
+any upstream with equivalent operations. Start with the existing
+[workflow mappings](workflows.md#map-data-between-steps) for literal
+arguments and selected outputs. Keep execution on the upstream.
+
+- [ ] **Fixed arguments.** Let the operator bind values such as project and
+  template IDs in YAML. Expose only approved inputs to the caller. Reject
+  attempts to override fixed fields, including nested fields. Validate the
+  complete request against the upstream contract before sending it.
+- [ ] **Tool aliases.** Give one operation several qualified names with
+  distinct descriptions, inputs and group rules. Recheck service, target
+  and alias permissions on each call. Allow the operator to restrict direct
+  publication and execution of the underlying operation separately. A caller
+  limited to an alias must have no path to invoke the unrestricted operation.
+- [ ] **Response mapping.** Reuse the workflow output syntax to select and
+  rename fields in a single call. Validate required fields and preserve JSON
+  types. A missing field must never expose the raw response or trigger a
+  second write.
+- [ ] **Asynchronous jobs.** Map a start operation to an upstream status
+  lookup and optional result retrieval. Return an opaque job ID bound to
+  the caller, service and target. Recheck access on each lookup and expire
+  the mapping. Distinguish pending, completed and failed tasks from an
+  unknown start outcome. Never retry a start automatically. Query on demand
+  without a worker, database or extra default MCP tool.
+
+**Exit check** Exercise two aliases for the same task endpoint with two
+accounts. Compare visibility and input schemas across MCP, OpenAPI and
+`ask`. Verify that held, denied and hidden operations retain their policy.
+Reject overridden fields and direct calls outside the caller's grants before
+any upstream request. Start one job, check its mapped result and test
+cross-user lookup, revoked access, expiry and a timeout after submission.
+Repeat with a second service using different field names.
+
+## 12. Review the beta (0.9.x-beta)
 
 - [ ] Review the complete implementation, including authorization at each
   entry point, credential handling, cache isolation and partial workflow
@@ -247,7 +292,7 @@ failures. The full beta review and the hosted CI run remain open.
 **Exit check** Resolve release-blocking findings, record remaining limitations
 and verify the candidate from a clean checkout in CI.
 
-## 12. Publish the first stable release (1.0.0)
+## 13. Publish the first stable release (1.0.0)
 
 - [x] Document [Apache and Nginx setup](web-server.md), common configurations,
   updates, migrations and rollback.

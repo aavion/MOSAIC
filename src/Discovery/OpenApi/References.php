@@ -19,17 +19,21 @@ final class References
     /** Follow only same-kind component aliases. Sibling keywords must never be dropped. */
     public function resolve(mixed $node, string $kind): \stdClass
     {
+        $swagger = isset($this->document->swagger);
+        $group = $swagger && 'schemas' === $kind ? 'definitions' : $kind;
+        $prefix = $swagger ? '#/' : '#/components/';
+        $root = $swagger ? $this->document : ($this->document->components ?? null);
         $seen = [];
         while ($node instanceof \stdClass && property_exists($node, '$ref')) {
             $ref = $node->{'$ref'};
             if (
                 !is_string($ref) || count((array) $node) > 1 || isset($seen[$ref]) || count($seen) >= 16
-                || !preg_match('~\A#/components/' . $kind . '/([A-Za-z0-9._-]+)\z~', $ref, $match)
+                || !preg_match('~\A' . $prefix . $group . '/([A-Za-z0-9._-]+)\z~', $ref, $match)
             ) {
                 throw new ToolFailure('unsupported_reference', 503);
             }
             $seen[$ref] = true;
-            $node = $this->document->components->$kind->{$match[1]} ?? null;
+            $node = $root->$group->{$match[1]} ?? null;
             if (!$node instanceof \stdClass) {
                 throw new ToolFailure('missing_component', 503);
             }
@@ -52,6 +56,8 @@ final class References
             throw new ToolFailure('unsupported_reference', 503);
         }
         $schema = clone $this->resolve($node, 'schemas');
+        // Drop schema annotations only. A property named "example" remains a real input.
+        unset($schema->example, $schema->examples, $schema->{'x-example'}, $schema->xml, $schema->externalDocs);
         if (property_exists($schema, 'properties')) {
             if (!$schema->properties instanceof \stdClass) {
                 throw new ToolFailure('unsupported_upstream_schema', 503);
