@@ -39,6 +39,18 @@ final class PolicyTest extends TestCase
         $allow = ['permit' => ['developers']];
         $veto = ['deny' => ['employees']];
         $requireAdmin = ['permit' => ['admins']];
+        $confirm = ['state' => 'confirm'];
+        yield 'confirm inherits default deny' => [$confirm, [], Decision::Deny];
+        yield 'inherited confirm' => [['policy' => 'confirm'], [], Decision::Confirm];
+        yield 'fallback confirm yields to group grant' => [$allow, ['policy' => 'confirm'], Decision::Permit];
+        yield 'confirm cap on service' => [$confirm, $allow, Decision::Confirm];
+        yield 'confirm cap on tool' => [$allow, $confirm, Decision::Confirm];
+        yield 'confirm cannot lift service hold' => [['state' => 'hold'], $allow + $confirm, Decision::Hold];
+        yield 'confirm cannot lift tool hold' => [$allow + $confirm, ['state' => 'hold'], Decision::Hold];
+        yield 'confirm cannot lift fallback hold' => [['policy' => 'hold'], $confirm, Decision::Hold];
+        yield 'hold caps confirm fallback' => [['state' => 'hold'], ['policy' => 'confirm'], Decision::Hold];
+        yield 'deny before confirm' => [$veto, $allow + $confirm, Decision::Deny];
+        yield 'hidden before confirm' => [['policy' => 'hidden'], $allow + $confirm, Decision::Hidden];
         yield 'default deny' => [[], [], Decision::Deny];
         yield 'inherited hold' => [['policy' => 'hold'], ['policy' => 'inherit'], Decision::Hold];
         yield 'nearest fallback' => [['policy' => 'hold'], ['policy' => 'permit'], Decision::Permit];

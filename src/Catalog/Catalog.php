@@ -7,6 +7,7 @@ namespace App\Catalog;
 use App\Access\Decision;
 use App\Access\Principal;
 use App\Assistant\Disclosure;
+use App\Configuration\ConfirmationSettings;
 use App\Configuration\GatewayConfig;
 use App\Credentials\Resolver;
 use App\Discovery\Discovery;
@@ -27,6 +28,7 @@ final class Catalog
     /** @var list<string> */
     public readonly array $instructions;
     public readonly ?Disclosure $assistant;
+    public readonly ConfirmationSettings $confirmation;
     /** @var array<string, array<string, Entry>> */
     private array $loaded = [];
     /** @var array<string, string> Errors encountered during a cross-service search. */
@@ -42,6 +44,7 @@ final class Catalog
         private readonly Discovery $discovery,
         private readonly ?Resolver $resolver = null,
     ) {
+        $this->confirmation = $config->confirmation;
         $this->assistant = $config->assistant ? new Disclosure($config, $caller) : null;
         $services = [];
         foreach ($config->connections as $service) {
@@ -67,11 +70,30 @@ final class Catalog
                 continue;
             }
             foreach ($this->load($service) as $entry) {
-                if (Decision::Permit === $entry->access) {
+                if ($entry->access->callable()) {
                     yield $entry;
                 }
             }
         }
+    }
+
+    /** Administrative visibility requires a separate group grant even on permissive installations. */
+    public function canConfigure(): bool
+    {
+        return Decision::Permit === $this->config->authoring?->policy->decide($this->caller, Decision::Deny);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return array<string, mixed> Read-only operator output, kept outside discovery and execution caches.
+     */
+    public function configure(array $args): array
+    {
+        if (!$this->canConfigure()) {
+            throw new ToolFailure('unknown_tool', 404);
+        }
+
+        return $this->config->authoring->run($this->config, $this, $this->discovery, $args);
     }
 
     /** Retrieve only a connection that is already visible to this caller. */

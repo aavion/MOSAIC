@@ -133,8 +133,9 @@ final class DocumentationExamplesTest extends TestCase
 
             $selected = [];
             $tools = (new Importer())->parse($connection->openApi->contents, $connection->secrets());
+            $connection->discovery->checkListing($tools, requireBoundTools: true);
             foreach ($tools as $tool) {
-                if (null !== $connection->discovery->select($tool['name'])) {
+                if ($connection->discovery->selectedNames($tool['name'])) {
                     self::assertArrayNotHasKey('error', $tool);
                     $selected[] = $tool['name'];
                 }

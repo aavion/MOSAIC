@@ -47,6 +47,12 @@ final readonly class Discovery
         return $this->select($service, $this->snapshot($service, $caller, $refresh, $dryRun, $deadline));
     }
 
+    /** @return Listing Fetch unfiltered definitions for authorized operators without changing the catalog. */
+    public function inventory(Connection $service, Principal $caller, Deadline $deadline): array
+    {
+        return $this->snapshot($service, $caller, refresh: true, dryRun: true, deadline: $deadline);
+    }
+
     /**
      * Return diagnostics only for operations visible under the current rules.
      *
@@ -57,10 +63,12 @@ final readonly class Discovery
         $tools = $this->snapshot($service, $caller, true, $dryRun);
         $unsupported = [];
         foreach ($tools as $tool) {
-            if (isset($tool['error'])) {
-                $rule = $service->discovery->select($tool['name']);
-                if ($rule && $service->policy->decide($caller, $default, $rule)->visible()) {
-                    $unsupported[] = ['name' => $tool['name'], 'reason' => $tool['error']];
+            if (!isset($tool['error'])) {
+                continue;
+            }
+            foreach ($service->discovery->selectedNames($tool['name']) as $name => $rule) {
+                if ($service->policy->decide($caller, $default, $rule)->visible()) {
+                    $unsupported[] = ['name' => (string) $name, 'reason' => $tool['error']];
                 }
             }
         }
@@ -79,7 +87,7 @@ final readonly class Discovery
         $report = ['candidates' => [], 'unsupported' => []];
         foreach ($this->snapshot($service, $caller, refresh: true, dryRun: true) as $tool) {
             $name = $tool['name'];
-            if (null !== $service->discovery->select($name)) {
+            if ($service->discovery->selectedNames($name)) {
                 continue;
             }
             if (isset($tool['error'])) {
@@ -109,21 +117,28 @@ final readonly class Discovery
     {
         $selected = [];
         foreach ($tools as $tool) {
-            $rule = $service->discovery->select($tool['name']);
-            if (null !== $rule && !isset($tool['error'])) {
-                $name = $service->prefix . '_' . $tool['name'];
+            $names = $service->discovery->selectedNames($tool['name']);
+            if (isset($tool['error'])) {
+                continue;
+            }
+            foreach ($names as $local => $rule) {
+                $name = $service->prefix . '_' . $local;
+                $binding = $service->discovery->binding((string) $local, $tool['inputSchema']);
                 $selected[$name] = new Operation(
                     $name,
-                    $tool['description'],
-                    $tool['inputSchema'],
+                    $service->discovery->description((string) $local, $tool['description']),
+                    $binding->schema ?? $tool['inputSchema'],
                     $rule,
                     $tool['name'],
                     $tool['method'] ?? null,
                     $tool['path'] ?? null,
                     $tool['mapping'] ?? null,
+                    binding: $binding,
                 );
             }
         }
+
+        ksort($selected, SORT_STRING);
 
         return $selected;
     }

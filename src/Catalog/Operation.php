@@ -21,6 +21,7 @@ final readonly class Operation
         public ?string $path = null,
         public ?HttpMapping $mapping = null,
         public ?Workflow $workflow = null,
+        public ?ArgumentBinding $binding = null,
     ) {
     }
 }

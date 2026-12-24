@@ -5,13 +5,7 @@ declare(strict_types=1);
 namespace App\Configuration;
 
 use App\Catalog\OpenApiSource;
-use App\Discovery\InputContract;
-use App\Gateway\ToolFailure;
-use Opis\JsonSchema\Errors\ErrorFormatter;
-use Opis\JsonSchema\Validator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -22,6 +16,8 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 final readonly class YamlFiles
 {
+    public const MAX_DOCUMENTS = 256;
+    public const MAX_ENTRIES = 10000;
     private const MAX_BYTES = 2_097_152;
     private const CONTEXT_BYTES = 32_768;
 
@@ -34,19 +30,22 @@ final readonly class YamlFiles
     /** @throws InvalidConfiguration if any dependency cannot be trusted */
     public function read(string $file): \stdClass
     {
-        $schema = file_get_contents(__DIR__ . '/../../resources/mosaic.schema.json');
+        $schema = YamlDocument::schema();
         $documents = ['reads' => 0];
         $root = $this->load($file, null, $schema, [], $documents);
         foreach (['users', 'connections', 'help', 'tools'] as $section) {
             $root->$section = $this->expand($root->$section ?? [], $section, $schema, [], $documents);
         }
+        if (isset($root->settings->config)) {
+            $parts = [];
+            foreach (Fragments::files($this->directory) as $path) {
+                $parts[$path] = $this->load($path, 'fragment', $schema, [], $documents);
+            }
+            Fragments::merge($root, $parts);
+        }
         foreach ($root->connections as $index => $connection) {
             $connection = clone $connection;
-            $section = match ($connection->type) {
-                'http' => 'connection',
-                'virtual' => 'virtual',
-                default => 'discoverable',
-            };
+            $section = Fragments::toolSection($connection->type);
             $tools = $connection->tools ?? [];
             $connection->tools = $this->expand($tools, $section, $schema, [], $documents);
             if ('discoverable' === $section && $tools && !$connection->tools) {
@@ -135,7 +134,7 @@ final readonly class YamlFiles
             } else {
                 $result[] = $entry;
             }
-            if (count($result) > 10000) {
+            if (count($result) > self::MAX_ENTRIES) {
                 throw new InvalidConfiguration("Too many entries in $section.");
             }
         }
@@ -151,7 +150,7 @@ final readonly class YamlFiles
      */
     private function load(string $file, ?string $section, string $schema, array $stack, array &$documents): \stdClass
     {
-        if (count($stack) >= 16 || in_array($file, $stack, true) || count($documents) >= 256) {
+        if (count($stack) >= 16 || in_array($file, $stack, true) || count($documents) >= self::MAX_DOCUMENTS) {
             throw new InvalidConfiguration("Circular or excessive includes at $file.");
         }
         $path = $this->path($file);
@@ -167,72 +166,15 @@ final readonly class YamlFiles
             $version = hash('sha256', $section . "\0" . $schema . "\0" . $yaml);
             $document = $this->cache->get(
                 'mosaic.yaml.' . $version,
-                function (ItemInterface $item) use ($file, $section, $yaml, $schema) {
+                static function (ItemInterface $item) use ($file, $section, $yaml, $schema) {
                     $item->expiresAfter(3600);
 
-                    $data = $this->validate($file, $section, $yaml, $schema);
-                    $this->checkInputs($file, $data);
-
-                    return $data;
+                    return YamlDocument::parse($yaml, $section, $file, $schema);
                 }
             );
             $documents += [$key => $document];
         }
 
         return clone $documents[$key];
-    }
-
-    /** Check declared tools once per file revision, before merging included lists. */
-    private function checkInputs(string $file, \stdClass $data): void
-    {
-        $contract = null;
-        foreach ([$data, ...($data->connections ?? [])] as $node) {
-            foreach ($node->tools ?? [] as $tool) {
-                if (!isset($tool->inputSchema)) {
-                    continue;
-                }
-                $contract ??= new InputContract();
-                try {
-                    $contract->validate((array) $tool->inputSchema);
-                } catch (ToolFailure) {
-                    throw new InvalidConfiguration("$file: invalid inputSchema for $tool->name.");
-                }
-            }
-        }
-    }
-
-    /** Validate each file independently so errors point to the source file. */
-    private function validate(string $file, ?string $section, string $yaml, string $schema): \stdClass
-    {
-        try {
-            $data = Yaml::parse($yaml, Yaml::PARSE_OBJECT_FOR_MAP | Yaml::PARSE_EXCEPTION_ON_ALIAS);
-        } catch (ParseException $error) {
-            throw new InvalidConfiguration("$file: invalid YAML on line " . $error->getParsedLine() . '.');
-        }
-        // YAML accepts non-finite numbers that JSON Schema and workflow arguments cannot represent.
-        if (false === json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) {
-            throw new InvalidConfiguration("$file: expected JSON-compatible YAML values.");
-        }
-
-        $rules = json_decode($schema, flags: JSON_THROW_ON_ERROR);
-        if (null !== $section) {
-            if (isset($rules->properties->$section)) {
-                $list = $rules->properties->$section;
-            } else {
-                $list = $rules->{'$defs'}->$section->properties->tools;
-                $section = 'tools';
-            }
-            $rules->properties = (object) [$section => $list];
-            $rules->required = [$section];
-        }
-        $error = (new Validator())->validate($data, $rules)->error();
-        if (null !== $error) {
-            $details = (new ErrorFormatter())->formatFlat($error);
-            throw new InvalidConfiguration(
-                "$file /" . implode('/', $error->data()->fullPath()) . ': ' . implode(' ', $details)
-            );
-        }
-
-        return $data;
     }
 }

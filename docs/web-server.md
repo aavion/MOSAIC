@@ -37,7 +37,7 @@ MOSAIC expects its routes at the root of the origin.
 5. Create `config/mosaic.local.yaml` for a [local account](configuration.md#create-a-local-profile)
    or [external login](authentication.md#set-up-the-gateway). The documentation
    examples are in the source repository. Enable the [vault](storage.md#configure)
-   for OAuth or personal credentials. Supply the same key ring to both processes.
+   for OAuth, confirmations or personal credentials. Supply the same key ring to both processes.
 6. Run `php bin/console mosaic:validate` and `php bin/console mosaic:doctor`
    as the application account. Check the [expected results](operations.md#verify-the-deployment).
    During an upgrade, move the vault before running the first doctor check

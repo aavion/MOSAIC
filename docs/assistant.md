@@ -101,7 +101,8 @@ With the standalone example, an answer about `wt_publish` could look like this.
 
 The model writes `answer` in its own words. Treat it as advice that can be
 wrong. MOSAIC supplies `access` and `reason` from the current policy decision.
-Only `permit` allows a call. An empty list means no structured suggestions
+Only `permit` allows immediate execution. A `confirm` result requires
+[user confirmation](confirmation.md). An empty list means no structured suggestions
 matched the supplied tools. It does not establish that a capability is missing.
 
 ## Control what leaves MOSAIC
@@ -114,6 +115,7 @@ the provider. A provider can process the request independently of MOSAIC.
 | Decision | Data available for local selection and model advice |
 | --- | --- |
 | `permit` | Qualified name, description, access and public input schema without defaults |
+| `confirm` | The public contract and a note that the user must approve the call |
 | `hold` | The same fields plus the reason for the hold |
 | `deny` | Only an exact entry in `denied_summaries` allows the name, approved description, access and generic refusal reason |
 | `hidden` | No catalog entry, even with a configured summary |

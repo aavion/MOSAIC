@@ -55,10 +55,11 @@ final readonly class ValidateCommand
     {
         try {
             $tools = $this->importer->parse($service->openApi->contents, $service->secrets());
+            $service->discovery->checkListing($tools, requireBoundTools: true);
             $skipped = 0;
             foreach ($tools as $tool) {
-                if ($service->discovery->select($tool['name']) && isset($tool['error'])) {
-                    ++$skipped;
+                if (isset($tool['error'])) {
+                    $skipped += count($service->discovery->selectedNames($tool['name']));
                 }
             }
         } catch (ToolFailure $error) {

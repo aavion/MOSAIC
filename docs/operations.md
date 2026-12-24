@@ -35,8 +35,8 @@ symlinks and hard-linked records.
 
 Set `MOSAIC_CONFIG=mosaic.local.yaml` and configure a
 [local account](configuration.md#create-a-local-profile) or
-[external login](authentication.md#set-up-the-gateway). For OAuth or
-personal upstream tokens, provision [vault keys](storage.md#configure)
+[external login](authentication.md#set-up-the-gateway). For OAuth,
+[user confirmation](confirmation.md) or personal upstream tokens, provision [vault keys](storage.md#configure)
 before validation. Keep the keys in a separate secret store.
 
 ## Project version
@@ -314,7 +314,10 @@ Pause web requests and console writes. Back up the entire `var/data/`
 tree including `current/` and `next/`. Keep a protected copy of the
 matching configuration and release identifier. Back up the full key ring
 separately. Keep prior keys while any backup still depends on them.
-Cache directories are disposable.
+Cache directories are disposable. Exclude `var/sessions/` from backups
+and releases. Keep its browser session directories private to the application
+account with mode `0700`. After restoring a backup, check for restored
+confirmation grants and passwords before reopening access.
 
 Restore into a clean release with traffic stopped. Restore the directory,
 ownership and modes, then supply the matching keys and configuration.

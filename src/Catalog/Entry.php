@@ -30,8 +30,8 @@ final readonly class Entry
             'description' => $tool->description,
             'access' => $this->access->value,
         ];
-        if (Decision::Hold === $this->access) {
-            $data['reason'] = 'Awaiting approval.';
+        if ($reason = $this->access->reason()) {
+            $data['reason'] = $reason;
         }
         if ('summary' === $detail) {
             $data['required'] = $tool->schema['required'] ?? [];

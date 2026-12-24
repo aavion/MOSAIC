@@ -7,9 +7,7 @@ namespace App\Configuration;
 use App\Access\Decision;
 use App\Access\Policy;
 use App\Access\Principal;
-use App\Catalog\Connection;
-use App\Catalog\DiscoveryOptions;
-use App\Catalog\Operation;
+use App\Catalog\OpenApiSource;
 use App\Credentials\CredentialPlan;
 use App\Gateway\ToolFailure;
 use App\Storage\Vault;
@@ -31,17 +29,7 @@ final readonly class ConfigLoader
     {
         $root = $this->files->read($this->file);
         $security = SecuritySettings::fromConfig($root->settings ?? null, $this->vault, $this->defaultUri);
-        $connections = $prefixes = [];
-        foreach ($this->services($root) as $node) {
-            if (isset($connections[$node->id]) || isset($prefixes[$node->prefix])) {
-                throw new InvalidConfiguration("Duplicate connection ID or prefix at $node->id.");
-            }
-            $connection = $this->connection($node, $security);
-            $connections[$node->id] = $connection;
-            $prefixes[$node->prefix] = $connection;
-        }
-
-        WorkflowCompiler::checkGraph($prefixes);
+        $connections = ConnectionCompiler::compile($root, fn (\stdClass $node) => $this->resolve($node, $security));
 
         return new GatewayConfig(
             $this->accounts($root->users),
@@ -52,6 +40,10 @@ final readonly class ConfigLoader
             AssistantSettings::fromConfig($root->settings->assistant ?? null, $this->files),
             UpdateSettings::fromConfig($root->settings->updates ?? null),
             (int) ($root->settings->discovery_timeout ?? GatewayConfig::DEFAULT_DISCOVERY_TIMEOUT),
+            isset($root->settings->config->permit)
+                ? new ConfigTool(Policy::fromConfig($root->settings->config), $root)
+                : null,
+            ConfirmationSettings::fromConfig($root, $security->origin, $this->vault),
         );
     }
 
@@ -77,48 +69,9 @@ final readonly class ConfigLoader
         return $accounts;
     }
 
-    /**
-     * Group published tools before checking IDs and prefixes against configured connections.
-     *
-     * @return iterable<\stdClass>
-     */
-    private function services(\stdClass $root): iterable
+    /** @return array{?CredentialPlan, ?string, ?OpenApiSource} Resolve only operator-installed declarations. */
+    private function resolve(\stdClass $node, SecuritySettings $security): array
     {
-        yield from $root->connections;
-        $published = [];
-        foreach ($root->tools as $tool) {
-            $published[$tool->prefix][] = $tool;
-        }
-        foreach ($published as $prefix => $tools) {
-            yield (object) [
-                'id' => 'root-' . $prefix,
-                'name' => "Published tools ($prefix)",
-                'prefix' => (string) $prefix,
-                'type' => 'virtual',
-                'published' => true,
-                'tools' => $tools,
-            ];
-        }
-    }
-
-    /** Only static, operator-supplied HTTPS origins can receive credentials. */
-    private function connection(\stdClass $node, SecuritySettings $security): Connection
-    {
-        if ('virtual' === $node->type) {
-            return new Connection(
-                $node->id,
-                $node->name,
-                $node->prefix,
-                null,
-                Policy::fromConfig($node),
-                $this->declaredTools($node),
-                null,
-                published: $node->published ?? false,
-            );
-        }
-        if (!filter_var($node->server, FILTER_VALIDATE_URL)) {
-            throw new InvalidConfiguration("Invalid server for $node->id.");
-        }
         $auth = isset($node->auth)
             ? CredentialPlan::fromConfig($node, $security, $this->vault?->configured() ?? false)
             : null;
@@ -130,44 +83,9 @@ final readonly class ConfigLoader
                 throw new InvalidConfiguration("Invalid credentials for $node->id.");
             }
         }
-        $discovery = 'http' === $node->type ? null : DiscoveryOptions::fromConfig($node);
 
-        return new Connection(
-            $node->id,
-            $node->name,
-            $node->prefix,
-            $node->server,
-            Policy::fromConfig($node),
-            $discovery ? [] : $this->declaredTools($node),
-            $token,
-            $discovery,
-            'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null,
-            auth: $auth,
-        );
-    }
+        $spec = 'openapi' === $node->type ? $this->files->specification($node->specs ?? '/openapi.json') : null;
 
-    /** @return array<string, Operation> */
-    private function declaredTools(\stdClass $node): array
-    {
-        $tools = [];
-        foreach ($node->tools as $tool) {
-            $name = $node->prefix . '_' . $tool->name;
-            if (isset($tools[$name])) {
-                throw new InvalidConfiguration("Duplicate tool $name.");
-            }
-            $schema = $tool->inputSchema ?? (object) ['type' => 'object', 'additionalProperties' => false];
-            $tools[$name] = new Operation(
-                $name,
-                $tool->description,
-                (array) $schema,
-                Policy::fromConfig($tool),
-                $tool->name,
-                $tool->method ?? null,
-                $tool->path ?? null,
-                workflow: isset($tool->steps) ? WorkflowCompiler::compile($tool) : null,
-            );
-        }
-
-        return $tools;
+        return [$auth, $token, $spec];
     }
 }

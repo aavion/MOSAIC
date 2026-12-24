@@ -27,7 +27,8 @@ use Symfony\Component\Yaml\Yaml;
  *
  * @phpstan-import-type ToolDescription from Entry
  * @phpstan-type Selector array{
- *     name: string, permit?: list<string>, deny?: list<string>, policy?: string, state?: 'hold'
+ *     name: string, permit?: list<string>, deny?: list<string>, policy?: string, state?: 'hold'|'confirm',
+ *     alias_of?: string, description?: string, fixed?: \stdClass, expose?: list<string>
  * }
  * @phpstan-type Changes array{added: list<string>, removed: list<string>, changed: list<string>}
  * @phpstan-type Unsupported list<array{name: string, reason: string}>
@@ -153,7 +154,7 @@ final readonly class DiscoverCommand
 
     /**
      * @param array<string, Operation> $tools
-     * @return array<array-key, Entry> Entries indexed by the original upstream name.
+     * @return array<array-key, Entry> Entries indexed by unqualified local name.
      */
     private function visible(Connection $service, Principal $caller, Decision $default, array $tools): array
     {
@@ -161,7 +162,8 @@ final readonly class DiscoverCommand
         foreach ($tools as $tool) {
             $decision = $service->policy->decide($caller, $default, $tool->policy);
             if ($decision->visible()) {
-                $entries[$tool->upstreamName] = new Entry($service, $tool, $decision);
+                $local = substr($tool->name, strlen($service->prefix) + 1);
+                $entries[$local] = new Entry($service, $tool, $decision);
             }
         }
 
@@ -216,14 +218,19 @@ final readonly class DiscoverCommand
             throw new InvalidConfiguration('No visible tools. Refusing to export an empty allowlist. Check --report.');
         }
         $rows = [];
-        foreach ($entries as $entry) {
+        foreach ($entries as $name => $entry) {
             $rule = $entry->operation->policy;
+            $alias = (string) $name !== $entry->operation->upstreamName;
             $rows[] = array_filter([
-                'name' => $entry->operation->upstreamName,
+                'name' => (string) $name,
+                'alias_of' => $alias ? $entry->operation->upstreamName : null,
+                'description' => $alias ? $entry->operation->description : null,
+                'fixed' => $entry->operation->binding?->fixed,
+                'expose' => $entry->operation->binding?->expose,
                 'permit' => $rule->permit,
                 'deny' => $rule->deny,
                 'policy' => $rule->fallback?->value,
-                'state' => $rule->held ? 'hold' : null,
+                'state' => $rule->state(),
             ], static fn ($value) => null !== $value && [] !== $value);
         }
 

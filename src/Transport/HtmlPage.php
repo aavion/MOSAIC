@@ -14,6 +14,9 @@ enum HtmlPage: string
     case Consent = 'consent';
     case Credential = 'credential';
     case CredentialResult = 'credential-result';
+    case ConfirmationLogin = 'confirmation-login';
+    case Confirmation = 'confirmation';
+    case ConfirmationResult = 'confirmation-result';
     case AuthorizationError = 'authorization-error';
 
     /**

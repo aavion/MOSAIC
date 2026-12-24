@@ -122,6 +122,14 @@ Failures inside another workflow carry a `nested` diagnostic. A null
 `failed_step` indicates a failure outside a step, such as a missing output
 field. Diagnostics omit arguments and intermediate results.
 
+A [confirmation](confirmation.md) on the workflow checks its inputs
+before the first step. Each step still needs its own permissions.
+A pending first step can return `confirmation_required` directly. If
+prior steps completed, the workflow reports the pending step and its
+`confirmation` link in a non-retryable failure. A browser response
+does not resume or replay a workflow. Check what already ran before
+deciding how to finish the remaining work.
+
 **Check prior effects before retrying.** MOSAIC stops at the first failure.
 Completed steps remain in effect. An upstream can apply a write even when
 its response times out. MOSAIC never retries a failed workflow or rolls

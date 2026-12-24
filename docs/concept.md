@@ -19,8 +19,9 @@ The upstream catalog can grow without increasing the number of registered tools.
 | `call` | Accept a qualified `tool` and an `arguments` object. Authorize, validate and execute once. |
 | `user` | Show the caller's profile, recent sanitized activity and credential status. Start credential entry or revoke a personal credential. |
 
-Enable `ask(question)` explicitly as a sixth tool. Operators can also publish
-selected custom tools at the root. Publishing never bypasses authorization.
+Enable `ask(question)` and the [operator tool](configuration-authoring.md)
+`config` separately. Operators can also publish selected custom tools at
+the root. Publishing never bypasses authorization.
 
 For example, a client searches for "issue", inspects `help` with
 `{"tool":"gh_create_issue"}`, then sends the following arguments to `call`.
@@ -126,18 +127,22 @@ Evaluate service and tool rules for the current caller. Missing policies inherit
 from the nearest parent. The global default is `deny`. These rules apply to
 manual tools, discoveries, root tools and every workflow step.
 
-1. An explicit `hidden` restriction on either level suppresses all disclosure.
+1. An explicit `hidden` restriction on either level suppresses ordinary discovery
+   and assistant disclosure. Only the separate operator inventory may show it.
 2. A matching group in any `deny` list vetoes access. Each nonempty `permit`
    list requires at least one match. A failed requirement denies access.
 3. A matching explicit grant allows access subject to those restrictions.
    With no grant, apply the nearest fallback policy. A child fallback cannot
    override a failed group check.
 4. An explicit `state: hold` on a service or tool caps otherwise permitted
-   access at hold. A fallback of `hold` only applies when no grant resolves access.
+   access at hold. Use `state: confirm` to require a browser decision on
+   otherwise callable operations. Hold takes priority. A fallback of `hold`
+   or `confirm` only applies when no grant resolves access.
 
 | Result | List and help | Assistant | Execute |
 | --- | --- | --- | --- |
 | `permit` | Visible | Full contract | Yes |
+| `confirm` | Visible with reason | Contract and reason | With a user approval |
 | `hold` | Visible with reason | Contract and reason | No |
 | `deny` | Omitted | Approved summary and refusal reason | No |
 | `hidden` | Omitted | Omitted | No |
@@ -146,6 +151,37 @@ For example, in the sample configuration, a developer passes the service
 grant even for a newly discovered tool. A guest who is also a developer is
 denied. To require review of every new operation, use an explicit tool
 allowlist or apply `state: hold` to new entries until approved.
+
+## User confirmation
+
+Bind [browser decisions](confirmation.md) to the issuer and subject of the
+authenticated user. The same user can retry from another client or after
+a token refresh. A one-time answer covers one effective call. The user
+may remember either answer for all confirmation requests on the selected
+tool or connection for a chosen number of minutes. Recheck authorization
+and the current decision before execution. Consume one-time answers under
+the vault lock. A browser visit never executes an operation.
+
+Use a separate confirmation password issued on a trusted console. Store
+a verifier in the vault. The Symfony browser session holds the owner ID
+and proof of a successful check with a sliding idle deadline. Password
+rotation invalidates proof and stored answers. The agent receives the
+link, ID and instructions. Only the authenticated browser sees the call
+details stored in the pending request.
+
+## Operator drafts
+
+Make the `config` tool opt-in with a separate, explicit group grant and a
+deny veto. Inventory may include hidden services, denied tools and unselected
+operations. Inspect remote catalogs only for an existing service under the
+caller's configured credential plan. Exclude credentials and fixed values.
+Keep the inventory outside normal publication, execution and assistant input.
+
+Generate YAML from structured inputs. Check drafts against the installed
+schema and compile workflows and selectors in memory. Never resolve a
+proposed URL, file or environment variable. Return the draft to the operator.
+Only the operator can deploy a profile or place reviewed files in the
+enabled fragment directory. Treat every active file as operator-controlled.
 
 ## Discovery and refresh
 
@@ -165,6 +201,20 @@ effective constraints in MCP, direct HTTP and generated documents.
 Use only the configured API base for discovery and execution. Keep unsupported
 operations out of the callable catalog. Report their names and safe reason
 codes to operators subject to the same visibility rules as supported tools.
+
+An exact selector can [fix argument values](configuration.md#fix-arguments-on-a-discovered-tool)
+and expose individual fields. Derive a closed public input schema from the
+current upstream contract. Use it for MCP, OpenAPI, workflows, reports and
+assistant context. Keep the complete upstream schema and fixed values out
+of the published contract. Check public arguments before merging and
+validate the merged request before execution. Apply these rules after
+reading the raw catalog so a configuration change also affects cache hits.
+
+An exact `alias_of` selector can give one upstream operation several local
+names. Apply the service rules, the matching target rule when present and
+the alias rule on every call. Keep the upstream name for execution. A
+standalone alias does not publish the source operation. Reject alias chains,
+collisions and attempts to bypass an existing argument binding.
 
 An interval in minutes controls refresh. Zero disables periodic refresh after
 initial discovery. Operators can always request a manual refresh.
@@ -254,7 +304,7 @@ chat, URLs, logs, traces and tool responses. Support replacement and deletion.
 The public status page at `/` shows the same local readiness check as
 `/readyz` and the time of the check. It requires no sign-in and exposes no
 service, configuration or identity details. Other browser pages are reserved
-for authentication, consent and credential entry. Every browser page
+for authentication, consent, confirmation and credential entry. Every browser page
 shows the project name and version in its footer. MCP and OpenAPI use the
 same version from `composer.json`.
 

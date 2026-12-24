@@ -84,6 +84,11 @@ Set `MOSAIC_CONFIG` to a YAML path relative to `config/`. Each `file` entry in
 Includes use that same root even when nested. The loader rejects cycles, YAML
 aliases and paths outside the root. Jinja rendering belongs in Ansible.
 
+For one file per service, tool or alias, enable the
+[fragment directory and optional `config` tool](configuration-authoring.md).
+A separate operator grant permits inventory of hidden names and generation
+of reviewed configuration files.
+
 The [design example](concept.md#configuration-and-catalog) includes
 [Git selectors](examples/git-tools.yaml) and [help text](examples/instructions.yaml).
 Copy both files to `config/mosaic/` to use those includes. The example uses
@@ -141,6 +146,9 @@ Each nonempty `permit` list must match. A matching grant precedes the fallback
 policy. The nearest policy applies if no explicit group rule resolves access.
 `policy: hidden` on a service or tool suppresses it. Use `state: hold` to keep
 an otherwise permitted operation visible but blocked even after a group grant.
+Use [`state: confirm`](confirmation.md) when the user can decide in the
+browser. This restriction also survives matching group grants. The
+`policy: confirm` fallback applies only in the absence of an explicit grant.
 
 ## Import an OpenAPI service
 
@@ -221,7 +229,8 @@ typed objects, arrays with `items`, strings, numbers, integers and booleans.
 Supported constraints include required fields, boolean `additionalProperties`,
 size and numeric bounds, `multipleOf` and scalar enums. Supported string
 formats are `date`, `date-time`, `email`, `uri`, `uuid`, `ipv4` and `ipv6`.
-Scalar defaults are descriptive. MOSAIC never fills in omitted arguments.
+Scalar defaults are descriptive. Only explicit bindings add configured
+values to imported calls.
 The [schema](../resources/mosaic.schema.json) lists the accepted keywords.
 
 See the [OpenAPI input guide](openapi-inputs.md) for query serialization,
@@ -235,6 +244,97 @@ multipart-only body, `pattern` or `oneOf`, stays out of the callable catalog.
 Use `--report` to inspect skipped names and reasons. A malformed document,
 an unsupported path item reference or an interrupted transfer prevents
 publication of the entire new snapshot.
+
+## Fix arguments on a discovered tool
+
+Use `fixed` on a tool selected by `name` on an `mcp` or `openapi` connection.
+The operator supplies these values on every call. List the remaining fields
+that callers may supply in `expose`. Omit `expose` to accept only `{}`.
+A selector without either key keeps the full upstream contract.
+
+This example uses the [issue tracker definition](examples/issues.yaml).
+Copy it to `config/mosaic/issues.yaml` and add the connection to a profile
+with a local user in the `developers` group.
+
+```yaml
+connections:
+  - id: reviews
+    name: Reviews
+    prefix: rv
+    type: openapi
+    server: https://tracker.example.org/v1
+    specs: mosaic/issues.yaml
+    permit: [developers]
+    tools:
+      - name: create_issue
+        fixed:
+          project: handbook
+          body: {title: Weekly review}
+        expose: [/body/labels]
+```
+
+A call to `rv_create_issue` with `{"body":{"labels":["docs"]}}` sends
+`POST /v1/projects/handbook/issues` with
+`{"title":"Weekly review","labels":["docs"]}`. With `{}`, MOSAIC still
+creates the body and sends the title. A caller cannot set `project`,
+`body.title`, the optional `notify` query parameter or future fields.
+Even repeating the configured value fails with `invalid_arguments`.
+
+- Start each exposed path with `/` and separate object keys with `/`.
+  Dots are literal. Select scalar fields or a whole array of scalars.
+  Exposing a whole object, indexing an array or using a wildcard selector
+  with fixed arguments is unsupported.
+- Use literal, non-secret YAML values. The default operator export includes
+  the bindings so the file can be reused. Upstreams may echo inputs in
+  responses. Use the credential settings for authentication.
+- Cover every required field with a fixed value or an exposed input.
+  MOSAIC rejects incompatible types, missing fields, overlapping paths and
+  object size constraints that cannot be represented after binding. Use
+  `mosaic:validate` for local specs and `mosaic:discover --report --dry-run`
+  with a service and local user for remote contracts.
+- Callers, workflows and the assistant see the restricted input schema.
+  MOSAIC validates the caller's arguments first and the full request again
+  after merging. The combined arguments must fit in 256 KiB. Changing a
+  binding takes effect on the next request, including with a cached catalog.
+
+## Give an operation several names
+
+Use `alias_of` on an exact selector for MCP, Swagger or OpenAPI. Each alias
+has its own name, description, rules and optional `fixed` and `expose` fields.
+Both names in the selector are local to the service. In this example,
+`rv_handbook` and `rv_website` call the same upstream operation. Neither
+group gets a route to `rv_create_issue`.
+
+```yaml
+connections:
+  - id: reviews
+    name: Reviews
+    prefix: rv
+    type: openapi
+    server: https://tracker.example.org/v1
+    specs: mosaic/issues.yaml
+    tools:
+      - name: handbook
+        alias_of: create_issue
+        description: Open a handbook review
+        fixed: {project: handbook, body: {title: Weekly review}}
+        expose: [/body/labels]
+        permit: [editors]
+      - name: website
+        alias_of: create_issue
+        description: Open a website review
+        fixed: {project: website, body: {title: Weekly review}}
+        permit: [designers]
+```
+
+Selecting the target separately by exact name or glob also publishes the
+direct operation subject to its rules. These rules cap alias access. A held
+target stays held and a denied or hidden target stays unavailable. Omit
+the direct selector to offer only the aliases. An alias cannot target another
+alias or a selector with its own `fixed` binding. The loader rejects duplicate
+names. A collision with an actual upstream name blocks that listing.
+CLI exports preserve alias names and targets. The candidates report skips
+a source that already has an alias.
 
 ## Refresh and export
 
@@ -440,8 +540,9 @@ Use `/readyz` for automated monitoring. It returns HTTP 503 on failure.
 | `POST /mcp` | Streamable HTTP with SDK-managed protocol handling |
 | `GET /openapi.json` | Full OpenAPI 3.0.3 document for this caller |
 | `GET /openapi.json?mode=compact` | Gateway actions and permitted root tools only |
-| `POST /api/{operation}` | One of the five gateway tools or the optional `ask`, with a JSON object |
+| `POST /api/{operation}` | A default gateway tool, optional `ask` or authorized `config`, with a JSON object |
 | `POST /api/tools/{qualifiedName}` | Direct call with the operation's JSON arguments |
+| `GET` and `POST /confirm` | [User approval or refusal](confirmation.md) on the configured HTTPS origin |
 | `GET` and `POST /credentials` | [Personal credential form](authentication.md#manage-a-personal-credential) on the configured HTTPS origin |
 | `/.well-known/*` and `/oauth/*` | [Metadata, client registration, consent and grants](oauth-engine.md) when OAuth is enabled |
 

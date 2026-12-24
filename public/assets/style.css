@@ -159,6 +159,47 @@ main button:is(:hover, :active) {
 
 :focus-visible { outline: 3px solid var(--link); outline-offset: 4px; }
 
+.confirmation .destination {
+    margin-bottom: .6em;
+    font: .85em/1.45 ui-monospace, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.login-error:empty { display: none; }
+.login-error { font-weight: 600; }
+
+.confirmation fieldset {
+    flex-basis: 100%;
+    margin: 0;
+    min-width: 0;
+    padding: .5em .8em .8em;
+    border: 1px solid var(--link);
+    border-radius: .44em;
+}
+
+.confirmation .choice, .confirmation .duration {
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    min-height: 44px;
+    cursor: pointer;
+}
+
+.confirmation .choice input {
+    width: 1.15em;
+    min-height: 1.15em;
+    height: 1.15em;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--ink);
+}
+
+.confirmation .duration input { width: 6em; margin: 0; }
+.confirmation fieldset p { margin-top: .55em; }
+.confirmation form:has([name="remember"]:not(:checked)) fieldset { display: none; }
+.confirmation [value="logout"] { margin-left: auto; font-size: .85em; }
+
 [role="status"] {
     display: grid;
     grid-template-columns: auto 1fr;

@@ -40,6 +40,19 @@ final class PromptTest extends KernelTestCase
         $this->assistant = new Assistant(new ModelClient($this->http));
     }
 
+    /** The model sees the contract and every structured recommendation retains the local approval requirement. */
+    public function testConfirmation(): void
+    {
+        $catalog = $this->catalog([$this->operation('wt_publish', access: Decision::Confirm)]);
+        $result = $this->assistant->ask($catalog, 'Can I publish?');
+        $entry = $this->payload['tools'][0];
+        self::assertSame('confirm', $entry['access']);
+        self::assertSame(['type' => 'object'], $entry['inputSchema']);
+        self::assertStringContainsString('confirmation', $entry['reason']);
+        self::assertSame('confirm', $result['recommendations'][0]['access']);
+        self::assertSame($entry['reason'], $result['recommendations'][0]['reason']);
+    }
+
     /** Exact spelling has priority over a permitted operation with the same case-insensitive name. */
     public function testCaseSensitiveDenial(): void
     {

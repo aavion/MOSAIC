@@ -113,6 +113,12 @@ final class Runner
             'skipped' => $skipped,
             'retryable' => false,
         ];
+        if ('confirmation_required' === $error->getMessage()) {
+            if (!$completed) {
+                return $error;
+            }
+            $details['confirmation'] = $error->payload()['confirmation'];
+        }
         if ($action = $error->credentialAction()) {
             $details['credential_action'] = $action;
         }

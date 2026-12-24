@@ -32,6 +32,7 @@ at `/openapi.json` also lists the caller's permitted upstream tools.
 | `call` | Run an operation with validated arguments |
 | `user` | Review activity and manage personal credentials for each service |
 | `ask` (optional) | Ask a configured model which tools fit a task and see their access status |
+| [`config`](docs/configuration-authoring.md) (operator opt-in) | Inspect the full inventory and generate YAML files for human review |
 
 For example, the [weather configuration](docs/examples/mosaic.yaml) exposes
 a forecast under the prefix `wt`. A client can send these arguments to the
@@ -63,11 +64,20 @@ flowchart LR
   [Inspect imported operations](docs/configuration.md#import-an-openapi-service)
   and [review new tools with Ansible](docs/examples/ansible/README.md)
   before publishing an allowlist in Semaphore.
+- **Limit tool inputs.** [Set fixed arguments](docs/configuration.md#fix-arguments-on-a-discovered-tool)
+  such as a project ID and choose which fields callers can supply.
+  [Publish aliases](docs/configuration.md#give-an-operation-several-names)
+  for different tasks with separate inputs and group rules.
+- **Draft changes with an agent.** [Enable `config`](docs/configuration-authoring.md)
+  for a trusted group. The agent can inspect hidden names and return a
+  complete profile or individual files. The operator reviews and installs them.
 - **Combine operations.** [Build a workflow](docs/workflows.md) that reads
   from multiple services and conditionally saves a result. Each step runs
   with the caller's permissions.
 - **Control access.** Apply group rules to services and tools. Both transports
-  check the same permissions on every call.
+  check the same permissions on every call. Add [user confirmation](docs/confirmation.md)
+  to let the owner approve or deny specific calls in a browser. The owner
+  can remember either answer for one tool or an entire connection.
 - **Connect accounts.** [Register OAuth clients](docs/oauth-engine.md)
   and delegate sign-in to [OIDC, OAuth or LDAP](docs/identity.md).
   Store personal tokens in the [encrypted file vault](docs/storage.md).

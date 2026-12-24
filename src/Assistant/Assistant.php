@@ -28,7 +28,8 @@ final readonly class Assistant
         Reply in the question's language. Use the provided response function if available. Otherwise,
         prefer a JSON object with your "answer" and a "recommendations" array of up to five exact
         names from the supplied tools.
-        Only permit allows execution. Include relevant hold or deny entries to explain missing access.
+        Permit allows immediate execution. Confirm requires user approval on the MOSAIC website.
+        Include relevant hold or deny entries to explain missing access.
         Never execute anything, request secrets, invent tools or infer permissions from groups.
         If nothing fits, explain the gap and leave recommendations empty.
         A partial catalog cannot establish that a tool does not exist.

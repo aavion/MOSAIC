@@ -7,6 +7,7 @@ namespace App\Transport;
 use App\Catalog\Catalog;
 use App\Gateway\Gateway;
 use App\Gateway\ToolFailure;
+use Mcp\Schema\Content\EmbeddedResource;
 use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\Result\CallToolResult;
 use Mcp\Server\ClientGateway;
@@ -37,12 +38,21 @@ final readonly class McpHandler implements ToolHandlerInterface
             $failed = true;
         }
 
-        // Text-only clients also need workflow progress and the personal credential setup action.
-        $text = $failed
-            && !in_array($data['error'], ['workflow_failed', 'credentials_required', 'credentials_rejected'], true)
+        // Text-only clients also need workflow progress and browser actions.
+        $actions = ['workflow_failed', 'credentials_required', 'credentials_rejected', 'confirmation_required'];
+        $text = $failed && !in_array($data['error'], $actions, true)
             ? $data['error']
             : json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
 
-        return new CallToolResult([new TextContent($text)], $failed, $data);
+        $content = [new TextContent($text)];
+        if ('config' === $this->name && !$failed && isset($data['yaml'])) {
+            $content[] = EmbeddedResource::fromText(
+                'mosaic://config/' . $data['filename'],
+                $data['yaml'],
+                'application/yaml'
+            );
+        }
+
+        return new CallToolResult($content, $failed, $data);
     }
 }

@@ -8,6 +8,7 @@ use App\Access\Decision;
 use App\Assistant\Assistant;
 use App\Catalog\Catalog;
 use App\Catalog\Entry;
+use App\Confirmation\Approvals;
 use App\Credentials\PersonalTokens;
 use App\Discovery\McpUpstream;
 use App\Workflow\Runner;
@@ -35,6 +36,7 @@ final readonly class Gateway
         private McpUpstream $mcp,
         private Assistant $assistant,
         private ?PersonalTokens $personal = null,
+        private ?Approvals $approvals = null,
     ) {
     }
 
@@ -63,10 +65,16 @@ final readonly class Gateway
         try {
             $this->validate((object) $args, $definition->inputSchema);
             if ('call' === $name) {
-                $attempt = $this->authorize($catalog, $args['tool'], $args['arguments'], $runner?->deadline);
+                [$attempt, $args['arguments']] = $this->authorize(
+                    $catalog,
+                    $args['tool'],
+                    $args['arguments'],
+                    $runner?->deadline
+                );
             }
             $result = match ($name) {
                 'list' => $catalog->page($args),
+                'config' => $catalog->configure($args),
                 'help' => $this->help($catalog, $args),
                 'call' => $this->execute($catalog, $attempt, $args['arguments'], $runner),
                 'status' => $this->profile($catalog, false),
@@ -104,16 +112,31 @@ final readonly class Gateway
             : $this->http->execute($entry, $input, $runner?->deadline);
     }
 
-    /** Authorize at invocation time even when a client retained an older contract. */
-    private function authorize(Catalog $catalog, string $name, \stdClass $arguments, ?Deadline $deadline): Entry
+    /** @return array{Entry, \stdClass} Authorized target and complete upstream arguments for this invocation. */
+    private function authorize(Catalog $catalog, string $name, \stdClass $arguments, ?Deadline $deadline): array
     {
         $entry = $catalog->lookup($name, $deadline);
-        if (Decision::Permit !== $entry->access) {
+        if (!$entry->access->callable()) {
             throw new ToolFailure('tool_on_hold', 403);
         }
         $this->validate($arguments, $entry->operation->schema);
 
-        return new Entry($catalog->target($entry->service, $deadline), $entry->operation, $entry->access);
+        $input = $entry->operation->binding?->apply($arguments) ?? $arguments;
+        if (Decision::Confirm === $entry->access) {
+            if (!$this->approvals || !$catalog->publicOrigin()) {
+                throw new ToolFailure('confirmation_unavailable', 503);
+            }
+            $this->approvals->authorize(
+                $catalog->caller,
+                $entry,
+                $input,
+                $catalog->publicOrigin(),
+                $catalog->confirmation->requestTtl,
+            );
+        }
+        $target = $catalog->target($entry->service, $deadline);
+
+        return [new Entry($target, $entry->operation, $entry->access), $input];
     }
 
     /**

@@ -12,7 +12,7 @@ packages. The package license now matches the repository's MIT license.
 
 | Choice | Reason and trade-off |
 | --- | --- |
-| [league/commonmark](https://commonmark.thephpleague.com/2.x/security/) 2.11.1, BSD-3-Clause | Renders release notes with raw HTML escaped and bounded nesting. Adds four transitive packages. The five packages use about 2.4 MiB on the development machine. |
+| [league/commonmark](https://commonmark.thephpleague.com/2.x/security/) 2.11.2, BSD-3-Clause | Renders release notes with raw HTML escaped and bounded nesting. Adds four transitive packages. The five packages use about 2.4 MiB on the development machine. |
 | [mcp/sdk](https://github.com/modelcontextprotocol/php-sdk) 0.10.0, Apache-2.0 | Provides client and server transports, explicit tool registration, protocol validation and pagination types. Brings PSR and PHPDoc dependencies. Review minor updates while the API is pre-1.0. |
 | Symfony PSR HTTP Message Bridge 8.2.2 and Nyholm PSR-7 1.8.3, MIT | Connect Symfony requests to the SDK. The Symfony MCP bundle 0.15.0 requires SDK 0.9.x. Direct integration permits 0.10.0. |
 | Opis JSON Schema 2.6.3, Apache-2.0 | Also used by the SDK. Reuse it for YAML structure and selected tool inputs. |

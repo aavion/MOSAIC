@@ -10,9 +10,25 @@
                 "public_url": {"$ref": "#/$defs/origin"},
                 "discovery_timeout": {"type": "integer", "minimum": 1, "maximum": 30},
                 "oauth": {"$ref": "#/$defs/oauth"},
+                "config": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "permit": {"$ref": "#/$defs/groups", "minItems": 1},
+                        "deny": {"$ref": "#/$defs/groups"}
+                    }
+                },
                 "assistant": {"$ref": "#/$defs/assistant"},
                 "updates": {"$ref": "#/$defs/updates"},
-                "policy": {"enum": ["permit", "deny", "hold", "hidden"]}
+                "confirmation": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "session_ttl": {"type": "integer", "minimum": 1, "maximum": 86400},
+                        "request_ttl": {"type": "integer", "minimum": 1, "maximum": 3600}
+                    }
+                },
+                "policy": {"enum": ["permit", "confirm", "deny", "hold", "hidden"]}
             }
         },
         "users": {"type": "array", "items": {"anyOf": [{"$ref": "#/$defs/user"}, {"$ref": "#/$defs/include"}]}},
@@ -213,8 +229,8 @@
             "properties": {
                 "permit": {"$ref": "#/$defs/groups"},
                 "deny": {"$ref": "#/$defs/groups"},
-                "policy": {"enum": ["inherit", "permit", "deny", "hold", "hidden"]},
-                "state": {"const": "hold"}
+                "policy": {"enum": ["inherit", "permit", "confirm", "deny", "hold", "hidden"]},
+                "state": {"enum": ["hold", "confirm"]}
             }
         },
         "prefix": {"type": "string", "pattern": "^[a-z0-9]{1,4}(?![\\s\\S])"},
@@ -290,7 +306,21 @@
             "allOf": [{"$ref": "#/$defs/rules"}],
             "unevaluatedProperties": false,
             "oneOf": [{"required": ["name"]}, {"required": ["match"]}],
+            "dependentRequired": {
+                "fixed": ["name"], "expose": ["fixed"],
+                "alias_of": ["name", "description"], "description": ["alias_of"]
+            },
             "properties": {
+                "alias_of": {"$ref": "#/$defs/id"},
+                "description": {"type": "string", "minLength": 1, "maxLength": 4096},
+                "fixed": {"type": "object", "minProperties": 1, "maxProperties": 128},
+                "expose": {
+                    "type": "array", "uniqueItems": true, "maxItems": 128,
+                    "items": {
+                        "type": "string", "maxLength": 1024,
+                        "pattern": "^(?:/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}){1,12}(?![\\s\\S])"
+                    }
+                },
                 "name": {"$ref": "#/$defs/id"},
                 "match": {"type": "string", "pattern": "^[a-zA-Z0-9_.?*-]{1,64}(?![\\s\\S])"}
             }

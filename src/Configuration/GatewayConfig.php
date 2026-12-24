@@ -27,6 +27,8 @@ final readonly class GatewayConfig
         public ?AssistantSettings $assistant = null,
         public UpdateSettings $updates = new UpdateSettings(),
         public int $discoveryTimeout = self::DEFAULT_DISCOVERY_TIMEOUT,
+        public ?ConfigTool $authoring = null,
+        public ConfirmationSettings $confirmation = new ConfirmationSettings(),
     ) {
     }
 

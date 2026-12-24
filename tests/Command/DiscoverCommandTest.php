@@ -12,6 +12,7 @@ use App\Discovery\Discovery;
 use App\Discovery\McpUpstream;
 use App\Discovery\OpenApi\Importer;
 use App\Discovery\OpenApi\OpenApiUpstream;
+use App\Storage\Vault;
 use App\Tests\Fixtures\Upstreams;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -47,7 +48,13 @@ final class DiscoverCommandTest extends TestCase
             new LockFactory(new InMemoryStore()),
             $clock
         );
-        $this->loader = new ConfigLoader(new YamlFiles($this->directory, $cache), 'mcp.yaml');
+        $vault = new Vault($this->directory . '/vault', base64_encode(random_bytes(32)));
+        $this->loader = new ConfigLoader(
+            new YamlFiles($this->directory, $cache),
+            'mcp.yaml',
+            $vault,
+            'https://gateway.example.org',
+        );
         $this->tester = new CommandTester(new DiscoverCommand($this->loader, $discovery));
     }
 
@@ -92,19 +99,21 @@ final class DiscoverCommandTest extends TestCase
     }
 
     /** Preserve inherited restrictions when saving a glob as explicit names. */
-    public function testReimport(): void
+    #[TestWith(['hold'])]
+    #[TestWith(['confirm'])]
+    public function testReimport(string $state): void
     {
-        $this->addSelectors("    tools: [{match: 'list_*', state: hold}]\n");
+        $this->addSelectors("    tools: [{match: 'list_*', state: $state}]\n");
         $result = $this->tester->run(self::INPUT);
         self::assertSame(0, $result->statusCode);
         self::assertSame(
-            ['tools' => [['name' => 'list_issues', 'state' => 'hold']]],
+            ['tools' => [['name' => 'list_issues', 'state' => $state]]],
             Yaml::parse($result->getOutput())
         );
         file_put_contents($this->directory . '/tools.yaml', $result->getOutput());
         $this->addSelectors("    tools: [{file: tools.yaml}]\n");
         $options = $this->loader->load()->connections['git']->discovery;
-        self::assertTrue($options->select('list_issues')->held);
+        self::assertSame($state, $options->select('list_issues')->state());
         self::assertNull($options->select('create_issue'));
     }
 

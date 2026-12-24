@@ -245,15 +245,30 @@ any upstream with equivalent operations. Start with the existing
 [workflow mappings](workflows.md#map-data-between-steps) for literal
 arguments and selected outputs. Keep execution on the upstream.
 
-- [ ] **Fixed arguments.** Let the operator bind values such as project and
+- [x] **[Fixed arguments](configuration.md#fix-arguments-on-a-discovered-tool).** Let the operator bind values such as project and
   template IDs in YAML. Expose only approved inputs to the caller. Reject
   attempts to override fixed fields, including nested fields. Validate the
   complete request against the upstream contract before sending it.
-- [ ] **Tool aliases.** Give one operation several qualified names with
+  Exact MCP, Swagger and OpenAPI selectors support `fixed` and `expose`.
+  Run `php bin/phpunit --filter 'FixedArguments|ArgumentBinding|BoundMcp'`
+  for publication, cache, export and invocation checks.
+- [x] **[Tool aliases](configuration.md#give-an-operation-several-names).** Give one operation several qualified names with
   distinct descriptions, inputs and group rules. Recheck service, target
   and alias permissions on each call. Allow the operator to restrict direct
   publication and execution of the underlying operation separately. A caller
   limited to an alias must have no path to invoke the unrestricted operation.
+- [x] **[Configuration drafts](configuration-authoring.md).** Allow a dedicated
+  operator group to inspect the full service inventory and generate YAML
+  profiles, connections, tools and aliases. Return files over MCP and HTTP.
+  Keep review and installation under operator control. Load independent
+  fragments on the next request. Test the review boundary with
+  `php bin/phpunit --filter 'ConfigTool|ConfigDraft|ConfigInventory|FragmentLoader|Alias'`.
+- [x] **[User confirmation](confirmation.md).** Keep protected tools visible.
+  Require the owner to approve or deny the effective call in a browser.
+  Support single-use responses and user-selected tool or connection windows
+  across client and token changes. Authenticate with a console-issued
+  password and a separate sliding browser session. Test with
+  `php bin/phpunit --filter 'Confirmation|Approvals|PasswordCommand'`.
 - [ ] **Response mapping.** Reuse the workflow output syntax to select and
   rename fields in a single call. Validate required fields and preserve JSON
   types. A missing field must never expose the raw response or trigger a
@@ -267,7 +282,7 @@ arguments and selected outputs. Keep execution on the upstream.
 
 **Exit check** Exercise two aliases for the same task endpoint with two
 accounts. Compare visibility and input schemas across MCP, OpenAPI and
-`ask`. Verify that held, denied and hidden operations retain their policy.
+`ask`. Verify that confirmation, hold, deny and hidden rules survive aliases.
 Reject overridden fields and direct calls outside the caller's grants before
 any upstream request. Start one job, check its mapped result and test
 cross-user lookup, revoked access, expiry and a timeout after submission.

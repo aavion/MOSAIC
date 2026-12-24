@@ -44,8 +44,8 @@ final class ToolContext
             'name' => $tool->name, 'access' => $entry->access->value, 'description' => $tool->description,
             'inputSchema' => self::schema($tool->schema),
         ];
-        if (Decision::Hold === $entry->access) {
-            $data['reason'] = 'Awaiting approval.';
+        if ($reason = $entry->access->reason()) {
+            $data['reason'] = $reason;
         }
 
         return $data;

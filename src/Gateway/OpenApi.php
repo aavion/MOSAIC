@@ -15,7 +15,8 @@ use App\Version;
  * @phpstan-import-type ToolDescription from Entry
  * @phpstan-type Document array{
  *     openapi: string, info: array{title: string, version: string}, security: list<array{bearer: list<string>}>,
- *     components: array{securitySchemes: array<string, array<string, string>>}, paths: \stdClass,
+ *     components: array{securitySchemes: array<string, array<string, string>>, ...<string, mixed>},
+ *     paths: \stdClass,
  *     x-held-tools: list<ToolDescription>, x-unavailable: \stdClass,
  *     x-credential-actions?: \stdClass
  * }
@@ -30,12 +31,14 @@ final class OpenApi
     public static function document(Catalog $catalog, ?string $service = null, bool $compact = false): array
     {
         $paths = [];
+        $enabled = $catalog->confirmation->enabled;
         if (null === $service) {
             foreach (Definitions::all($catalog) as $tool) {
                 $paths['/api/' . $tool->name] = self::path(
                     $tool->name,
                     $tool->description,
                     $tool->inputSchema,
+                    $enabled,
                     output: $tool->outputSchema
                 );
             }
@@ -44,7 +47,7 @@ final class OpenApi
         $held = [];
         $entries = $compact && null === $service ? $catalog->published() : $catalog->entries($service);
         foreach ($entries as $entry) {
-            if (Decision::Permit !== $entry->access) {
+            if (!$entry->access->callable()) {
                 $held[] = $entry->describe();
                 continue;
             }
@@ -53,7 +56,9 @@ final class OpenApi
                 $tool->name,
                 $tool->description,
                 $tool->schema,
-                null !== $tool->workflow
+                $enabled,
+                null !== $tool->workflow,
+                confirm: Decision::Confirm === $entry->access
             );
         }
 
@@ -61,7 +66,7 @@ final class OpenApi
             'openapi' => '3.0.3',
             'info' => ['title' => 'MOSAIC', 'version' => Version::current()],
             'security' => [['bearer' => []]],
-            'components' => ['securitySchemes' => ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]],
+            'components' => self::components($enabled),
             'paths' => (object) $paths,
             'x-held-tools' => $held,
             'x-unavailable' => (object) $catalog->failures(),
@@ -79,8 +84,10 @@ final class OpenApi
         string $name,
         string $description,
         array $schema,
+        bool $enabled,
         bool $workflow = false,
         ?array $output = null,
+        bool $confirm = false,
     ): array {
         $success = $output ?? ['type' => 'object'];
         if ($workflow) {
@@ -91,8 +98,12 @@ final class OpenApi
             '200' => ['description' => 'Operation result', 'content' => ['application/json' => ['schema' => $success]]],
             'default' => ['description' => 'Request failed'],
         ];
-        if ($workflow || 'call' === $name) {
-            $responses['424'] = self::workflowFailure();
+        $mayRunWorkflow = $workflow || 'call' === $name;
+        if ($enabled && ($confirm || $mayRunWorkflow)) {
+            $responses['403'] = ['$ref' => '#/components/responses/Forbidden'];
+        }
+        if ($mayRunWorkflow) {
+            $responses['424'] = self::workflowFailure($enabled);
         }
 
         return ['post' => [
@@ -100,7 +111,48 @@ final class OpenApi
             'description' => $description,
             'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => $schema]]],
             'responses' => $responses,
-        ]];
+        ] + ($confirm ? ['x-confirmation-required' => true] : [])];
+    }
+
+    /** @return array{securitySchemes: array<string, array<string, string>>, ...<string, mixed>} */
+    private static function components(bool $enabled): array
+    {
+        $components = ['securitySchemes' => ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]];
+        if (!$enabled) {
+            return $components;
+        }
+        $fields = array_fill_keys(['id', 'code', 'service', 'tool', 'message'], ['type' => 'string']);
+        $fields['url'] = ['type' => 'string', 'format' => 'uri'];
+        $fields['expires_in'] = ['type' => 'integer'];
+        $components['schemas']['Confirmation'] = [
+            'type' => 'object', 'properties' => $fields, 'required' => array_keys($fields),
+        ];
+        $components['responses']['Forbidden'] = self::forbidden();
+
+        return $components;
+    }
+
+    /** @return array<string, mixed> Shared 403 response for challenges, refusals and other access failures. */
+    private static function forbidden(): array
+    {
+        $schema = [
+            'type' => 'object',
+            'required' => ['error'],
+            'properties' => [
+                'error' => ['type' => 'string'],
+                'confirmation' => ['$ref' => '#/components/schemas/Confirmation'],
+            ],
+            'oneOf' => [
+                ['properties' => ['error' => ['enum' => ['confirmation_required']]], 'required' => ['confirmation']],
+                ['properties' => ['error' => ['enum' => ['confirmation_denied']]]],
+                ['properties' => ['error' => ['not' => ['enum' => ['confirmation_required', 'confirmation_denied']]]]],
+            ],
+        ];
+
+        return [
+            'description' => 'If confirmation is required, direct the user to the browser. Respect a refusal.',
+            'content' => ['application/json' => ['schema' => $schema]],
+        ];
     }
 
     /**
@@ -120,7 +172,7 @@ final class OpenApi
      *
      * @return array{description: string, content: array<string, array{schema: array<string, mixed>}>}
      */
-    private static function workflowFailure(): array
+    private static function workflowFailure(bool $enabled): array
     {
         $properties = self::progress() + [
             'error' => ['type' => 'string', 'enum' => ['workflow_failed']],
@@ -133,6 +185,10 @@ final class OpenApi
                 'description' => 'Setup through the user tool. Do not replay completed steps.',
             ],
         ];
+
+        if ($enabled) {
+            $properties['confirmation'] = ['$ref' => '#/components/schemas/Confirmation'];
+        }
 
         return [
             'description' => 'Workflow stopped. Check prior effects before retrying.',

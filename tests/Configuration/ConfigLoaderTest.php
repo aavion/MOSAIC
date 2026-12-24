@@ -7,7 +7,9 @@ namespace App\Tests\Configuration;
 use App\Configuration\ConfigLoader;
 use App\Configuration\InvalidConfiguration;
 use App\Configuration\YamlFiles;
+use App\Storage\Vault;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Filesystem\Filesystem;
@@ -36,6 +38,35 @@ final class ConfigLoaderTest extends TestCase
     {
         (new Filesystem())->remove($this->directory);
         unset($_SERVER['MOSAIC_ALEX_HASH']);
+    }
+
+    /** Unusable confirmation settings must fail before the first call, including rules on included tools. */
+    #[TestWith([false, true, 'session_ttl: 3600'])]
+    #[TestWith([true, false, 'request_ttl: 300'])]
+    #[TestWith([true, true, 'session_ttl: 0'])]
+    #[TestWith([true, true, 'request_ttl: -1'])]
+    #[TestWith([true, true, 'binding: token'])]
+    public function testInvalidConfirmation(bool $origin, bool $vault, string $setting): void
+    {
+        file_put_contents($this->directory . '/mosaic.yaml', <<<YAML
+            settings: {confirmation: { $setting }}
+            connections:
+              - id: weather
+                name: Weather
+                prefix: wt
+                type: mcp
+                server: https://weather.example.org
+                tools: [{file: rule.yaml}]
+            YAML);
+        file_put_contents($this->directory . '/rule.yaml', 'tools: [{name: clear, state: confirm}]');
+        $loader = new ConfigLoader(
+            new YamlFiles($this->directory, $this->cache),
+            'mosaic.yaml',
+            $vault ? new Vault($this->directory . '/vault', base64_encode(random_bytes(32))) : null,
+            $origin ? 'https://gateway.example.org' : null,
+        );
+        $this->expectException(InvalidConfiguration::class);
+        $loader->load();
     }
 
     /** A rotated verifier must take effect even if all files are cached. */
